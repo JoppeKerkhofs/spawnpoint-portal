@@ -4,6 +4,7 @@ use portal_core::auth::{self, DeviceCode, Poll};
 use portal_core::join::all_servers;
 use portal_core::panel::{self, Panel, Server};
 use portal_core::settings::{self, Settings};
+use portal_core::skins;
 use portal_core::{Error, Result};
 use serde::Serialize;
 use std::sync::atomic::Ordering;
@@ -148,9 +149,20 @@ pub async fn account_skin(state: State<'_, AppState>) -> CmdResult<auth::Skin> {
     Ok(auth::skin(&state.paths).await?)
 }
 
-// Asks for a PNG and makes it the player's skin; `None` when no file was chosen.
+#[derive(Serialize)]
+pub struct Skins {
+    pub folder: String,
+    pub skins: Vec<skins::Saved>,
+}
+
 #[tauri::command]
-pub async fn account_set_skin(app: tauri::AppHandle, state: State<'_, AppState>, slim: bool) -> CmdResult<Option<auth::Skin>> {
+pub async fn skins_list(state: State<'_, AppState>) -> CmdResult<Skins> {
+    Ok(Skins { folder: state.paths.skins().display().to_string(), skins: skins::list(&state.paths)? })
+}
+
+// Asks for a PNG and copies it into the skins folder; `None` when no file was chosen.
+#[tauri::command]
+pub async fn skins_add(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Option<skins::Saved>> {
     use tauri_plugin_dialog::DialogExt;
     let picked = tokio::task::spawn_blocking(move || app.dialog().file().add_filter("Skin", &["png"]).blocking_pick_file())
         .await
@@ -161,7 +173,35 @@ pub async fn account_set_skin(app: tauri::AppHandle, state: State<'_, AppState>,
         return Err(Error::Other("a skin is a PNG picture of 64 by 64 pixels".into()).into());
     }
     let png = std::fs::read(&file).map_err(Error::from)?;
-    Ok(Some(auth::set_skin(&state.paths, &png, slim).await?))
+    let name: String = file.file_stem().map(|n| n.to_string_lossy().chars().take(40).collect()).unwrap_or_default();
+    Ok(Some(skins::add(&state.paths, &png, &name)?))
+}
+
+#[tauri::command]
+pub async fn skins_update(state: State<'_, AppState>, file: String, name: String, slim: bool) -> CmdResult<skins::Saved> {
+    Ok(skins::update(&state.paths, &file, &name, slim)?)
+}
+
+#[tauri::command]
+pub async fn skins_remove(state: State<'_, AppState>, file: String) -> CmdResult<()> {
+    Ok(skins::remove(&state.paths, &file)?)
+}
+
+#[tauri::command]
+pub async fn skins_wear(state: State<'_, AppState>, file: String) -> CmdResult<auth::Skin> {
+    Ok(skins::wear(&state.paths, &file).await?)
+}
+
+#[tauri::command]
+pub async fn skins_keep_current(state: State<'_, AppState>) -> CmdResult<skins::Saved> {
+    Ok(skins::keep_current(&state.paths).await?)
+}
+
+#[tauri::command]
+pub async fn open_skins_folder(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+    let folder = state.paths.skins();
+    std::fs::create_dir_all(&folder).map_err(Error::from)?;
+    crate::instances::open_folder(&app, &folder)
 }
 
 #[cfg(test)]

@@ -151,7 +151,7 @@ fn parse_skin(status: u16, body: &str) -> Result<Skin> {
 }
 
 // A skin is a PNG of 64 by 64, or 64 by 32 in the old layout; Mojang refuses anything else.
-fn check_skin(png: &[u8]) -> Result<()> {
+pub(crate) fn check_skin(png: &[u8]) -> Result<()> {
     let size = |at: usize| png.get(at..at + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
     let is_png = png.starts_with(b"\x89PNG\r\n\x1a\n") && png.get(12..16) == Some(b"IHDR");
     match (is_png, size(16), size(20)) {

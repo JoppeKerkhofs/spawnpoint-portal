@@ -11,6 +11,7 @@ import AccountView from "./views/AccountView.vue";
 import PanelsView from "./views/PanelsView.vue";
 import ServerView from "./views/ServerView.vue";
 import ServersView from "./views/ServersView.vue";
+import SkinsView from "./views/SkinsView.vue";
 import { pollServers } from "./logic/servers";
 import { checkForUpdate } from "./logic/update";
 import { gameExited, loadPlaying, openInstanceId, playerName, view } from "./logic/operation";
@@ -50,6 +51,7 @@ onUnmounted(() => {
         <InstanceView v-else-if="view === 'instance'" :key="openInstanceId ?? undefined" />
         <ServerView v-else-if="view === 'server'" />
         <PanelsView v-else-if="view === 'panels'" />
+        <SkinsView v-else-if="view === 'skins'" />
         <AccountView v-else />
       </main>
     </div>

@@ -452,6 +452,44 @@ html[data-theme="blocky"] .progress progress::-webkit-progress-value {
 }
 @keyframes mc-shimmer { from { background-position: -160px 0; } to { background-position: 420px 0; } }
 
+/* ---------- Skins ---------- */
+.fig-stage {
+  position: relative; display: flex; align-items: center; justify-content: center; height: 330px; overflow: hidden;
+  perspective: 900px; cursor: grab; touch-action: none; background: var(--bg); border-bottom: 1px solid var(--divider);
+}
+.fig-stage:active { cursor: grabbing; }
+.fig-floor { position: absolute; left: 50%; bottom: 22px; width: 150px; height: 22px; margin-left: -75px; border-radius: 50%; background: rgba(0, 0, 0, 0.18); }
+.fig-hint { position: absolute; left: 10px; bottom: 8px; padding: 2px 8px; font-size: 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.85); color: #3d434a; }
+.fig { position: relative; display: block; flex: none; transform-style: preserve-3d; }
+.fig-part, .fig-box { position: absolute; left: 0; top: 0; display: block; transform-style: preserve-3d; }
+.fig-part { transform-origin: 50% 0 0; }
+.fig-face { position: absolute; display: block; background-image: var(--skin); background-repeat: no-repeat; image-rendering: pixelated; backface-visibility: hidden; }
+.sw-a { animation: fig-swing 2.6s ease-in-out infinite; }
+.sw-b { animation: fig-swing 2.6s ease-in-out -1.3s infinite; }
+@keyframes fig-swing { 0%, 100% { transform: rotateX(14deg); } 50% { transform: rotateX(-14deg); } }
+@keyframes fig-spin { from { transform: rotateX(-10deg) rotateY(-30deg); } to { transform: rotateX(-10deg) rotateY(330deg); } }
+.skin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; padding: 12px; }
+.skin-pick {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; padding: 12px 8px 10px;
+  font: inherit; color: inherit; cursor: pointer; background: var(--card-head-bg); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.skin-pick[aria-pressed="true"] { background: var(--surface); outline: 2px solid var(--primary); outline-offset: -2px; }
+.skin-current { outline: 2px dashed var(--muted); outline-offset: -2px; }
+.tile-stage { display: flex; align-items: center; justify-content: center; height: 120px; perspective: 600px; }
+.tile-fig { transform: rotateX(-10deg) rotateY(-30deg); }
+.skin-pick:hover .tile-fig, .skin-pick:focus-visible .tile-fig { animation: fig-spin 3.2s linear infinite; }
+html[data-theme="blocky"] .fig-stage {
+  background-image: linear-gradient(#41264a 0 22%, #6a2f4c 22% 44%, #a3423f 44% 64%, #d8693a 64% 82%, #f0a050 82% 100%);
+  border-bottom: 3px solid var(--border);
+}
+html[data-theme="blocky"] .fig-floor { border-radius: 50% !important; }
+html[data-theme="blocky"] .skin-pick {
+  background: #5a5a5a; color: #ffffff; text-shadow: 1px 1px 0 #000; border: 3px solid var(--border);
+  box-shadow: inset 3px 3px 0 rgba(0, 0, 0, 0.35), inset -3px -3px 0 rgba(255, 255, 255, 0.4);
+}
+html[data-theme="blocky"] .skin-pick[aria-pressed="true"] { background: var(--primary); outline: 0; }
+html[data-theme="blocky"] .skin-current { outline: 2px dashed #f3d98b; }
+
 /* ---------- Block cube ---------- */
 .mc-cube-wrap { display: inline-block; flex: none; width: var(--s); height: var(--s); perspective: 420px; }
 .mc-cube { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; transform: rotateX(-24deg) rotateY(35deg); }

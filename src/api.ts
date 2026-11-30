@@ -285,7 +285,20 @@ export interface Skin {
   slim: boolean;
 }
 export const accountSkin = () => invoke<Skin>("account_skin");
-export const accountSetSkin = (slim: boolean) => invoke<Skin | null>("account_set_skin", { slim });
+export interface SavedSkin {
+  file: string;
+  name: string;
+  slim: boolean;
+  texture: string | null;
+  picture: string;
+}
+export const skinsList = () => invoke<{ folder: string; skins: SavedSkin[] }>("skins_list");
+export const skinsAdd = () => invoke<SavedSkin | null>("skins_add");
+export const skinsUpdate = (file: string, name: string, slim: boolean) => invoke<SavedSkin>("skins_update", { file, name, slim });
+export const skinsRemove = (file: string) => invoke<void>("skins_remove", { file });
+export const skinsWear = (file: string) => invoke<Skin>("skins_wear", { file });
+export const skinsKeepCurrent = () => invoke<SavedSkin>("skins_keep_current");
+export const openSkinsFolder = () => invoke<void>("open_skins_folder");
 export const accountSignOut = () => invoke<void>("account_sign_out");
 
 export const appVersion = () => invoke<string>("app_version");
