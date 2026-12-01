@@ -41,6 +41,8 @@ macOS is built only when the repository variable `MACOS_RELEASE_RUNNER` (Setting
 
 Adding required reviewers to that environment makes every release wait for approval; without them a merge to `main` with a new version releases to every player by itself. Protecting `main` (Settings, Rules) limits who can start a release.
 
+Every version gets its section in `CHANGELOG.md`, in the pull request that raises the version: what was added, changed, fixed or removed, in words a player understands.
+
 Addresses: the app checks `https://spawnpoint.joppek.be/portal/latest.json`, releases are uploaded with `PUT https://spawnpoint.joppek.be/api/v1/portal/releases/<version>?platform=<windows-x86_64, linux-x86_64 or darwin-aarch64>`, and players download from `https://spawnpoint.joppek.be/portal/download`.
 
 Windows shows an "unknown publisher" warning on the installer because it is not code-signed. The update itself is checked against the signing key.
