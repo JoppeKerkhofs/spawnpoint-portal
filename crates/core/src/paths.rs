@@ -50,6 +50,10 @@ impl Paths {
         self.root.join("instances")
     }
 
+    pub fn skins(&self) -> PathBuf {
+        self.root.join("skins")
+    }
+
     pub fn panels_file(&self) -> PathBuf {
         self.root.join("panels.json")
     }

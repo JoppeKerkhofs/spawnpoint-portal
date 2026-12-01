@@ -12,6 +12,7 @@ const items: { id: View; label: string; icon: IconName }[] = [
   { id: "servers", label: "Servers", icon: "server" },
   { id: "instances", label: "Instances", icon: "box" },
   { id: "panels", label: "Panels", icon: "link" },
+  { id: "skins", label: "Skins", icon: "shirt" },
   { id: "account", label: "Account", icon: "user" },
 ];
 

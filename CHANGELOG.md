@@ -1,0 +1,118 @@
+# Changelog
+
+All notable changes to Spawnpoint Portal are listed here, newest first.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.5.1] - 2026-12-01
+
+### Added
+
+- A Skins page: keep several skins in Portal, see each as a 3D figure you can turn, and pick which one to wear.
+- Add a skin from a PNG file, rename it, choose classic or slim arms, and remove it. A PNG put in the skins folder by hand shows up too.
+- Keep it: saves the skin you wear now when it is not among your saved ones.
+- A Capes card with the capes your account owns. Picking one shows it on the figure; Wear this cape sends it to Mojang.
+
+### Changed
+
+- The skin moved from the Account page to the Skins page; the Account page has a Change skin button that opens it.
+- When Mojang refuses a change because there were too many in a short time, Portal says to wait a minute and no longer blames the internet connection.
+
+## [0.5.0] - 2026-11-27
+
+### Added
+
+- The game log of an instance's last start, and a view of the last crash.
+- A browser for Modrinth modpacks: install one from the window and move it to another version.
+- Rename an instance, duplicate it, and change its version.
+- Java arguments for an instance: your own and the ones its server sets.
+- Resource packs and shaders beside an instance's mods, from Modrinth or a zip file.
+- A server sync brings the config files the server's owner ticked for players.
+- The total time an instance was played, beside its last session.
+- A button that opens an instance's screenshots folder.
+- A backup of an instance's worlds before another version of its pack is installed.
+- Export an instance as a `.mrpack` file and import one from disk.
+- Your skin on the Account page, and a new one from a file.
+- The window has the Mac's own title bar buttons and builds as an app for macOS. No macOS release yet.
+
+## [0.4.0] - 2026-11-24
+
+### Added
+
+- Portal for Linux, as an AppImage.
+- Play Horizon, with mods from its registry.
+
+### Changed
+
+- One installer per system is released.
+- The window shows once it is drawn, not blank first.
+
+## [0.3.0] - 2026-11-24
+
+### Added
+
+- Sign in with Microsoft.
+- Link a panel by signing in to it.
+
+### Changed
+
+- Starting a game needs a Microsoft sign-in.
+
+### Security
+
+- Updated the `cookie` dependency for RUSTSEC-2026-0594.
+
+## [0.2.2] - 2026-11-22
+
+### Added
+
+- Open a mod's Modrinth page from the mod list.
+
+### Changed
+
+- The servers refresh by themselves.
+
+## [0.2.1] - 2026-11-22
+
+### Added
+
+- A server you join is added to the instance's multiplayer list.
+
+## [0.2.0] - 2026-11-21
+
+### Added
+
+- Start Minecraft Bedrock from the Instances page.
+
+## [0.1.1] - 2026-11-21
+
+### Added
+
+- Snapshots and a choice of loader version when creating an instance.
+
+## [0.1.0] - 2026-11-20
+
+First release, for Windows.
+
+### Added
+
+- Instances for every Minecraft release back to 1.0, with Fabric, NeoForge or Forge, and the Java each version needs.
+- Link a server panel with a pairing code, see its servers and who is online, and join one: Portal installs the server's pack and mods first.
+- Modpacks, and a browser to search and install mods from Modrinth.
+- Pictures for servers, instances and mods.
+- The running game as Discord status.
+- A standard look, light or dark, and a blocky one, chosen on the Account page.
+- An installer, and a check for newer versions that never installs by itself.
+
+[Unreleased]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.2.2...v0.3.0
+[0.2.2]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.2.1...v0.2.2
+[0.2.1]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/JoppeKerkhofs/spawnpoint-portal/releases/tag/v0.1.0

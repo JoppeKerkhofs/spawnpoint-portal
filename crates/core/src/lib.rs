@@ -14,6 +14,7 @@ pub mod mods;
 pub mod pack;
 pub mod panel;
 pub mod settings;
+pub mod skins;
 pub mod sync;
 pub mod error;
 pub mod paths;
