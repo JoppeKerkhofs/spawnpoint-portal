@@ -149,6 +149,12 @@ pub async fn account_skin(state: State<'_, AppState>) -> CmdResult<auth::Skin> {
     Ok(auth::skin(&state.paths).await?)
 }
 
+// `None` hides the cape.
+#[tauri::command]
+pub async fn account_set_cape(state: State<'_, AppState>, id: Option<String>) -> CmdResult<auth::Skin> {
+    Ok(auth::set_cape(&state.paths, id.as_deref()).await?)
+}
+
 #[derive(Serialize)]
 pub struct Skins {
     pub folder: String,

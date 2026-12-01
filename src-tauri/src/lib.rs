@@ -64,6 +64,7 @@ pub fn run() {
             panels::account_sign_in_poll,
             panels::account_sign_out,
             panels::account_skin,
+            panels::account_set_cape,
             panels::skins_list,
             panels::skins_add,
             panels::skins_update,

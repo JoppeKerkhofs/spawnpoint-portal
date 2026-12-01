@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import {
-  accountSkin, openSkinsFolder, skinsAdd, skinsKeepCurrent, skinsList, skinsRemove, skinsUpdate, skinsWear,
+  accountSetCape, accountSkin, openSkinsFolder, skinsAdd, skinsKeepCurrent, skinsList, skinsRemove, skinsUpdate, skinsWear,
   type CommandError, type SavedSkin, type Skin,
 } from "../api";
 import AppButton from "../components/AppButton.vue";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
 import EmptyState from "../components/EmptyState.vue";
 import Note from "../components/Note.vue";
+import Skeleton from "../components/Skeleton.vue";
 import SkinFigure from "../components/SkinFigure.vue";
 import Spinner from "../components/Spinner.vue";
 import StatePill from "../components/StatePill.vue";
@@ -54,13 +55,17 @@ onMounted(async () => {
   loaded.value = true;
 });
 // The skin at Mojang needs a sign-in and the network; the saved skins show without either.
+const asking = ref(false);
 watch(playerName, async (name) => {
   current.value = null;
   if (!name) return;
+  asking.value = true;
   try {
     current.value = await accountSkin();
   } catch (e) {
     error.value = e as CommandError;
+  } finally {
+    asking.value = false;
   }
 }, { immediate: true });
 
@@ -110,6 +115,19 @@ const saveName = (file: string, slim: boolean) => run(async () => {
 const setArms = (file: string, name: string, slim: boolean, wearing: boolean) => run(async () => {
   await skinsUpdate(file, name, slim);
   if (wearing) current.value = await skinsWear(file);
+});
+
+// The cape belongs to the account, not to a skin, so every figure wears the one that is on.
+const cape = computed(() => current.value?.capes.find((c) => c.active));
+// Picking a cape only shows it on the large figure; `undefined` follows the one that is worn.
+const pickedCape = ref<string | null>();
+const shownCape = computed(() => (pickedCape.value === undefined ? cape.value : current.value?.capes.find((c) => c.id === pickedCape.value)));
+const capeDiffers = computed(() => shownCape.value?.id !== cape.value?.id);
+const wearCape = () => run(async () => {
+  const picked = shownCape.value;
+  current.value = await accountSetCape(picked?.id ?? null);
+  pickedCape.value = undefined;
+  return picked ? `${playerName.value} now wears the ${picked.name} cape.` : `${playerName.value} wears no cape now.`;
 });
 
 const askRemove = ref(false);
@@ -180,7 +198,7 @@ function key(e: KeyboardEvent) {
           @keydown="key"
         >
           <div class="fig-floor" aria-hidden="true" />
-          <SkinFigure :src="sel.picture" :slim="sel.slim" :height="288" swing :style="{ transform: `rotateX(-12deg) rotateY(${turned}deg)` }" />
+          <SkinFigure :src="sel.picture" :slim="sel.slim" :cape="shownCape?.url" :height="288" swing :style="{ transform: `rotateX(-12deg) rotateY(${turned}deg)` }" />
           <span class="fig-hint">Drag or use ← → to turn</span>
         </div>
         <div class="card-body flex flex-col gap-2.5">
@@ -217,7 +235,8 @@ function key(e: KeyboardEvent) {
         </div>
       </section>
 
-      <section class="card min-w-0 flex-[1_1_340px]" aria-labelledby="skins-saved">
+      <div class="flex min-w-0 flex-[1_1_340px] flex-col gap-4">
+      <section class="card" aria-labelledby="skins-saved">
         <div class="card-head">
           <h2 id="skins-saved" class="card-title mc-name">Saved skins</h2>
           <span class="card-meta">{{ skins.length === 1 ? "1 skin" : `${skins.length} skins` }}</span>
@@ -235,6 +254,31 @@ function key(e: KeyboardEvent) {
           </div>
         </div>
       </section>
+
+      <section v-if="asking" class="card" aria-busy="true" aria-label="Capes, loading">
+        <div class="card-head"><h2 class="card-title mc-name">Capes</h2></div>
+        <div class="px-3"><Skeleton :rows="[[['118px', '130px'], ['118px', '130px'], ['118px', '130px']]]" /></div>
+      </section>
+      <section v-else-if="current?.capes.length" class="card" aria-labelledby="skins-capes">
+        <div class="card-head">
+          <h2 id="skins-capes" class="card-title mc-name">Capes</h2>
+          <AppButton v-if="capeDiffers" variant="primary" size="small" :disabled="busy" @click="wearCape"><Spinner v-if="busy" />{{ shownCape ? "Wear this cape" : "Wear no cape" }}</AppButton>
+          <span v-else class="card-meta">{{ current.capes.length === 1 ? "1 cape" : `${current.capes.length} capes` }}</span>
+        </div>
+        <div class="skin-grid">
+          <button type="button" class="skin-pick" :aria-pressed="!shownCape" @click="pickedCape = null">
+            <span class="cape-pic cape-none" aria-hidden="true" />
+            <span class="mc-name font-bold">No cape</span>
+            <StatePill v-if="!cape" tone="ok" class="absolute top-1.5 right-1.5">Wearing</StatePill>
+          </button>
+          <button v-for="c in current.capes" :key="c.id" type="button" class="skin-pick" :aria-pressed="c.id === shownCape?.id" @click="pickedCape = c.id">
+            <span class="cape-pic" aria-hidden="true" :style="{ backgroundImage: `url(${JSON.stringify(c.url)})` }" />
+            <span class="mc-name max-w-full truncate font-bold">{{ c.name }}</span>
+            <StatePill v-if="c.active" tone="ok" class="absolute top-1.5 right-1.5">Wearing</StatePill>
+          </button>
+        </div>
+      </section>
+      </div>
     </div>
   </div>
   <ConfirmDialog v-if="sel" :open="askRemove" :title="`Remove ${sel.name}?`" action="Remove skin" @cancel="askRemove = false" @confirm="remove(sel.file, sel.name)">

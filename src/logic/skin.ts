@@ -47,10 +47,21 @@ function box([w, h, d]: number[], [u, v]: number[], unit: number, sheet: number,
   };
 }
 
+// A cape is a picture of 64 by 32 with one box of 10 by 16 by 1. It hangs from the shoulders behind
+// the body and is turned around, as the game does, so the side with the drawing faces backwards.
+function cape(unit: number): Part {
+  const b = box([10, 16, 1], [0, 0], unit, 32, 0);
+  return {
+    swing: "sw-cape",
+    style: { left: `${3 * unit}px`, top: `${8 * unit}px`, width: `${10 * unit}px`, height: `${16 * unit}px`, translate: `0 0 ${-2.6 * unit}px`, transform: "rotateY(180deg) rotateX(10deg)" },
+    boxes: [{ ...b, faces: b.faces.map((f) => ({ ...f, backgroundImage: "var(--cape)" })) }],
+  };
+}
+
 // `old` is a skin of 64 by 32: the left arm and leg repeat the right ones, and only the head has an outer layer.
 // ponytail: the repeated limbs are not mirrored, as the game does; mirror the faces if that shows.
-export function figure(slim: boolean, old: boolean, unit: number): Part[] {
-  return parts(slim ? 3 : 4).map((p, i) => ({
+export function figure(slim: boolean, old: boolean, unit: number, caped = false): Part[] {
+  const body = parts(slim ? 3 : 4).map((p, i) => ({
     swing: p.swing,
     style: { left: `${p.at[0] * unit}px`, top: `${p.at[1] * unit}px`, width: `${p.size[0] * unit}px`, height: `${p.size[1] * unit}px` },
     boxes: [
@@ -58,6 +69,7 @@ export function figure(slim: boolean, old: boolean, unit: number): Part[] {
       ...(old && i > 0 ? [] : [box(p.size, p.outer, unit, old ? 32 : 64, i === 0 ? 1 : 0.5)]),
     ],
   }));
+  return caped ? [...body, cape(unit)] : body;
 }
 
 export interface Tile {

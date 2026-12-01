@@ -466,6 +466,8 @@ html[data-theme="blocky"] .progress progress::-webkit-progress-value {
 .fig-face { position: absolute; display: block; background-image: var(--skin); background-repeat: no-repeat; image-rendering: pixelated; backface-visibility: hidden; }
 .sw-a { animation: fig-swing 2.6s ease-in-out infinite; }
 .sw-b { animation: fig-swing 2.6s ease-in-out -1.3s infinite; }
+.sw-cape { animation: fig-cape 2.6s ease-in-out infinite; }
+@keyframes fig-cape { 0%, 100% { transform: rotateY(180deg) rotateX(8deg); } 50% { transform: rotateY(180deg) rotateX(22deg); } }
 @keyframes fig-swing { 0%, 100% { transform: rotateX(14deg); } 50% { transform: rotateX(-14deg); } }
 @keyframes fig-spin { from { transform: rotateX(-10deg) rotateY(-30deg); } to { transform: rotateX(-10deg) rotateY(330deg); } }
 .skin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; padding: 12px; }
@@ -476,6 +478,10 @@ html[data-theme="blocky"] .progress progress::-webkit-progress-value {
 .skin-pick[aria-pressed="true"] { background: var(--surface); outline: 2px solid var(--primary); outline-offset: -2px; }
 .skin-current { outline: 2px dashed var(--muted); outline-offset: -2px; }
 .tile-stage { display: flex; align-items: center; justify-content: center; height: 120px; perspective: 600px; }
+/* The front of a cape: 10 by 16 at 1,1 of a picture of 64 by 32, five times as large. */
+.cape-pic { width: 50px; height: 80px; margin: 6px 0; background-repeat: no-repeat; background-size: 320px 160px; background-position: -5px -5px; image-rendering: pixelated; }
+.cape-none { border: 2px dashed var(--muted); }
+html[data-theme="blocky"] .cape-none { border-color: #f3d98b; }
 .tile-fig { transform: rotateX(-10deg) rotateY(-30deg); }
 .skin-pick:hover .tile-fig, .skin-pick:focus-visible .tile-fig { animation: fig-spin 3.2s linear infinite; }
 html[data-theme="blocky"] .fig-stage {

@@ -124,6 +124,30 @@ pub struct Skin {
     // The texture at Mojang, https only; none while the player has the default skin.
     pub url: Option<String>,
     pub slim: bool,
+    // The capes the account owns; Mojang gives no way to add one.
+    pub capes: Vec<Cape>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Cape {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub active: bool,
+}
+
+// Only a texture at Mojang's own host is shown, and over https.
+fn texture(url: &str) -> Option<String> {
+    let id = url.split_once("://textures.minecraft.net/texture/")?.1;
+    (!id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric())).then(|| format!("https://textures.minecraft.net/texture/{id}"))
+}
+
+// Mojang counts the changes to a profile; 429 is its answer to too many in a short time.
+fn refused(status: u16) -> Error {
+    match status {
+        429 => Error::Other("Minecraft allows only a few skin and cape changes in a short time; wait a minute, then try again".into()),
+        _ => Error::Status { url: "Minecraft".into(), status },
+    }
 }
 
 fn parse_skin(status: u16, body: &str) -> Result<Skin> {
@@ -131,22 +155,30 @@ fn parse_skin(status: u16, body: &str) -> Result<Skin> {
     struct Answer {
         #[serde(default)]
         skins: Vec<Entry>,
+        #[serde(default)]
+        capes: Vec<Entry>,
     }
     #[derive(Deserialize)]
     struct Entry {
+        #[serde(default)]
+        id: String,
         state: String,
         url: String,
         #[serde(default)]
         variant: String,
+        #[serde(default)]
+        alias: String,
     }
     if status != 200 {
-        return Err(Error::Status { url: "Minecraft".into(), status });
+        return Err(refused(status));
     }
-    let active = parse::<Answer>(body, "Minecraft")?.skins.into_iter().find(|s| s.state == "ACTIVE");
-    let url = active.as_ref().and_then(|s| s.url.split_once("://textures.minecraft.net/texture/")).map(|(_, id)| id.to_string());
+    let answer = parse::<Answer>(body, "Minecraft")?;
+    let active = answer.skins.into_iter().find(|s| s.state == "ACTIVE");
+    let cape = |c: Entry| Some(Cape { url: texture(&c.url)?, active: c.state == "ACTIVE", name: if c.alias.is_empty() { "Cape".into() } else { c.alias }, id: c.id });
     Ok(Skin {
-        url: url.filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric())).map(|id| format!("https://textures.minecraft.net/texture/{id}")),
+        url: active.as_ref().and_then(|s| texture(&s.url)),
         slim: active.is_some_and(|s| s.variant.eq_ignore_ascii_case("slim")),
+        capes: answer.capes.into_iter().filter_map(cape).collect(),
     })
 }
 
@@ -160,11 +192,29 @@ pub(crate) fn check_skin(png: &[u8]) -> Result<()> {
     }
 }
 
-async fn skin_of(hosts: &Hosts, paths: &Paths) -> Result<Skin> {
-    let profile = current(hosts, paths).await?;
+async fn skin_with(hosts: &Hosts, token: &str) -> Result<Skin> {
     let url = format!("{}/minecraft/profile", hosts.minecraft);
-    let (status, body) = answer(panel_client().get(url).bearer_auth(&profile.access_token)).await?;
+    let (status, body) = answer(panel_client().get(url).bearer_auth(token)).await?;
     parse_skin(status, &body)
+}
+
+async fn skin_of(hosts: &Hosts, paths: &Paths) -> Result<Skin> {
+    skin_with(hosts, &current(hosts, paths).await?.access_token).await
+}
+
+// Shows one of the account's capes, or none. The profile is asked for again, whatever Mojang answers here.
+async fn wear_cape(hosts: &Hosts, paths: &Paths, id: Option<&str>) -> Result<Skin> {
+    let profile = current(hosts, paths).await?;
+    let url = format!("{}/minecraft/profile/capes/active", hosts.minecraft);
+    let request = match id {
+        Some(id) => panel_client().put(url).header("Content-Type", "application/json").body(json!({ "capeId": id }).to_string()),
+        None => panel_client().delete(url),
+    };
+    let (status, _) = answer(request.bearer_auth(&profile.access_token)).await?;
+    if !(200..300).contains(&status) {
+        return Err(refused(status));
+    }
+    skin_with(hosts, &profile.access_token).await
 }
 
 async fn upload_skin(hosts: &Hosts, paths: &Paths, png: &[u8], slim: bool) -> Result<Skin> {
@@ -334,6 +384,10 @@ pub async fn set_skin(paths: &Paths, png: &[u8], slim: bool) -> Result<Skin> {
     upload_skin(&Hosts::real(), paths, png, slim).await
 }
 
+pub async fn set_cape(paths: &Paths, id: Option<&str>) -> Result<Skin> {
+    wear_cape(&Hosts::real(), paths, id).await
+}
+
 pub fn sign_out(paths: &Paths) -> Result<()> {
     forget(&Hosts::real(), paths)
 }
@@ -425,11 +479,12 @@ mod tests {
         let body = r#"{"id":"0","name":"Steve","skins":[
             {"id":"a","state":"INACTIVE","url":"http://textures.minecraft.net/texture/old","variant":"CLASSIC"},
             {"id":"b","state":"ACTIVE","url":"http://textures.minecraft.net/texture/abc123","variant":"SLIM"}]}"#;
-        assert_eq!(parse_skin(200, body).unwrap(), Skin { url: Some("https://textures.minecraft.net/texture/abc123".into()), slim: true });
-        assert_eq!(parse_skin(200, include_str!("../tests/fixtures/auth-profile.json")).unwrap(), Skin { url: None, slim: false });
+        assert_eq!(parse_skin(200, body).unwrap(), Skin { url: Some("https://textures.minecraft.net/texture/abc123".into()), slim: true, capes: vec![] });
+        assert_eq!(parse_skin(200, include_str!("../tests/fixtures/auth-profile.json")).unwrap(), Skin { url: None, slim: false, capes: vec![] });
         let elsewhere = r#"{"skins":[{"state":"ACTIVE","url":"https://evil.example/texture/abc"}]}"#;
         assert_eq!(parse_skin(200, elsewhere).unwrap().url, None);
         assert!(parse_skin(401, "").is_err());
+        assert!(parse_skin(429, "").unwrap_err().to_string().contains("wait a minute"));
 
         assert!(check_skin(&png(64, 64)).is_ok() && check_skin(&png(64, 32)).is_ok());
         assert!(check_skin(&png(128, 128)).is_err() && check_skin(b"GIF89a").is_err() && check_skin(b"").is_err());
@@ -443,13 +498,32 @@ mod tests {
         let (h, (_dir, paths)) = (hosts(&base), home());
         signed_in(&h, &paths);
         let skin = upload_skin(&h, &paths, &png(64, 64), true).await.unwrap();
-        assert_eq!(skin, Skin { url: Some("https://textures.minecraft.net/texture/new1".into()), slim: true });
+        assert_eq!(skin, Skin { url: Some("https://textures.minecraft.net/texture/new1".into()), slim: true, capes: vec![] });
         let heads = heads.lock().unwrap();
         let sent = heads.last().unwrap().to_ascii_lowercase();
         assert!(sent.starts_with("post /minecraft/profile/skins") && sent.contains("authorization: bearer mc") && sent.contains("multipart/form-data; boundary="));
 
         assert!(upload_skin(&h, &paths, b"not a picture", false).await.is_err());
         assert_eq!(heads.len(), 6);
+    }
+
+    #[tokio::test]
+    async fn a_cape_is_picked_or_hidden_and_the_profile_read_again() {
+        let profile = br#"{"id":"0","name":"Steve","skins":[],"capes":[
+            {"id":"c1","state":"ACTIVE","url":"http://textures.minecraft.net/texture/cape1","alias":"Migrator"},
+            {"id":"c2","state":"INACTIVE","url":"http://evil.example/texture/cape2","alias":"Other"}]}"#;
+        let mut routes = vec![route("/minecraft/profile/capes/active", 204, b""), route("/minecraft/profile", 200, profile)];
+        routes.extend(whole_chain(200));
+        let (base, _, heads) = serve_routes(routes).await;
+        let (h, (_dir, paths)) = (hosts(&base), home());
+        signed_in(&h, &paths);
+        let worn = wear_cape(&h, &paths, Some("c1")).await.unwrap();
+        let cape = Cape { id: "c1".into(), name: "Migrator".into(), url: "https://textures.minecraft.net/texture/cape1".into(), active: true };
+        assert_eq!(worn.capes, vec![cape]);
+        wear_cape(&h, &paths, None).await.unwrap();
+        let heads = heads.lock().unwrap();
+        let sent: Vec<String> = heads.iter().map(|h| h.to_ascii_lowercase()).filter(|h| h.contains("/capes/active")).collect();
+        assert!(sent[0].starts_with("put ") && sent[0].contains("authorization: bearer mc") && sent[1].starts_with("delete "));
     }
 
     #[tokio::test]

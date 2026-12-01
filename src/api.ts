@@ -280,11 +280,19 @@ export const settingsSet = (discord: boolean) => invoke<Settings>("settings_set"
 export const openPage = (url: string) => invoke<void>("open_page", { url });
 export const accountSignInStart = () => invoke<DeviceCode>("account_sign_in_start");
 export const accountSignInPoll = () => invoke<string | null>("account_sign_in_poll");
+export interface Cape {
+  id: string;
+  name: string;
+  url: string;
+  active: boolean;
+}
 export interface Skin {
   url: string | null;
   slim: boolean;
+  capes: Cape[];
 }
 export const accountSkin = () => invoke<Skin>("account_skin");
+export const accountSetCape = (id: string | null) => invoke<Skin>("account_set_cape", { id });
 export interface SavedSkin {
   file: string;
   name: string;

@@ -177,7 +177,7 @@ mod tests {
 
         assert!(update(&paths, "by hand.png", "Knight", true).unwrap().slim);
         assert!(update(&paths, "gone.png", "Knight", true).is_err());
-        let worn = auth::Skin { url: Some("https://textures.minecraft.net/texture/abc".into()), slim: true };
+        let worn = auth::Skin { url: Some("https://textures.minecraft.net/texture/abc".into()), slim: true, capes: vec![] };
         let kept = keep(&paths, &png(64), &worn).unwrap();
         assert_eq!((kept.file.as_str(), kept.slim, kept.texture), ("my-skin.png", true, worn.url));
         assert!(!std::fs::read_to_string(index(&paths)).unwrap().contains("picture"));

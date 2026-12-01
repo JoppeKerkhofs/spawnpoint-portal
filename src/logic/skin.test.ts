@@ -22,15 +22,23 @@ test("an old skin of 64 by 32 has one arm and leg, and a hat only", () => {
   expect(old[5].boxes[0].faces[0].backgroundPosition).toBe("-4px -20px");
 });
 
+test("a cape hangs behind the body with its drawing outwards", () => {
+  expect(figure(false, false, 1)).toHaveLength(6);
+  const cape = figure(false, false, 2, true)[6];
+  expect(cape.style).toMatchObject({ left: "6px", top: "16px", width: "20px", translate: "0 0 -5.2px", transform: "rotateY(180deg) rotateX(10deg)" });
+  expect(cape.boxes[0].faces[0]).toMatchObject({ width: "20px", height: "32px", backgroundPosition: "-2px -2px", backgroundSize: "128px 64px", backgroundImage: "var(--cape)" });
+  expect(cape.boxes[0].faces[1].backgroundPosition).toBe("-24px -2px");
+});
+
 test("the skin at Mojang is a tile of its own until it is saved", () => {
   const saved = [
     { file: "a.png", name: "A", slim: false, texture: null, picture: "data:a" },
     { file: "b.png", name: "B", slim: true, texture: "https://textures.minecraft.net/texture/b", picture: "data:b" },
   ];
   expect(tiles(saved, null).map((t) => t.wearing)).toEqual([false, false]);
-  expect(tiles(saved, { url: null, slim: false })).toHaveLength(2);
-  expect(tiles(saved, { url: "https://textures.minecraft.net/texture/b", slim: true }).map((t) => t.wearing)).toEqual([false, true]);
-  const other = tiles(saved, { url: "https://textures.minecraft.net/texture/c", slim: true });
+  expect(tiles(saved, { url: null, slim: false, capes: [] })).toHaveLength(2);
+  expect(tiles(saved, { url: "https://textures.minecraft.net/texture/b", slim: true, capes: [] }).map((t) => t.wearing)).toEqual([false, true]);
+  const other = tiles(saved, { url: "https://textures.minecraft.net/texture/c", slim: true, capes: [] });
   expect(other[0]).toEqual({ file: "", name: "Current skin", slim: true, picture: "https://textures.minecraft.net/texture/c", wearing: true });
   expect(other).toHaveLength(3);
 });
