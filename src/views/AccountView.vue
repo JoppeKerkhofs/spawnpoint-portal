@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { accountSignOut, appVersion, settingsGet, settingsSet, type CommandError } from "../api";
+import { accountSignOut, appVersion, panels, settingsGet, settingsSet, type CommandError, type Panel, type Settings } from "../api";
 import AppButton from "../components/AppButton.vue";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
 import Note from "../components/Note.vue";
@@ -15,6 +15,8 @@ import { availableVersion, canInstall, checkForUpdate, installBlock, installUpda
 
 const discord = ref(true);
 const hide = ref(false);
+const curseforge = ref<string | null>(null);
+const linked = ref<Panel[]>([]);
 const error = ref<CommandError | null>(null);
 
 const account = ref<string | null>(null);
@@ -28,10 +30,10 @@ const block = computed(() => installBlock(busy.value, playing.value.length > 0))
 
 onMounted(async () => {
   appVersion().then((v) => (version.value = v), () => {});
+  panels().then((l) => (linked.value = l), () => {});
   try {
     const s = await settingsGet();
-    discord.value = s.discord;
-    hide.value = s.hide_while_playing;
+    show(s);
     account.value = s.account_name;
     playerName.value = s.account_name ?? "";
   } catch (e) {
@@ -39,12 +41,16 @@ onMounted(async () => {
   }
 });
 
-async function save(discordOn: boolean, hideOn: boolean) {
+function show(s: Settings) {
+  discord.value = s.discord;
+  hide.value = s.hide_while_playing;
+  curseforge.value = s.curseforge_panel;
+}
+
+async function save(change: Partial<Settings>) {
   error.value = null;
   try {
-    const s = await settingsSet(discordOn, hideOn);
-    discord.value = s.discord;
-    hide.value = s.hide_while_playing;
+    show(await settingsSet({ discord: discord.value, hide_while_playing: hide.value, curseforge_panel: curseforge.value, ...change }));
   } catch (e) {
     error.value = e as CommandError;
   }
@@ -133,7 +139,7 @@ const appearance = computed({
       <div class="card-head"><h2 id="discord-title" class="card-title mc-name">Discord</h2></div>
       <div class="card-body flex flex-col gap-2.5">
         <label class="flex items-center gap-2">
-          <input type="checkbox" class="check" :checked="discord" @change="save(($event.target as HTMLInputElement).checked, hide)" />
+          <input type="checkbox" class="check" :checked="discord" @change="save({ discord: ($event.target as HTMLInputElement).checked })" />
           Show what I'm playing on Discord
         </label>
         <div class="text-xs text-(--muted)">Discord shows "In menu" while the launcher is open, and the instance's name and Minecraft version while a game runs. Never the server's address.</div>
@@ -145,12 +151,29 @@ const appearance = computed({
       <div class="card-head"><h2 id="hide-title" class="card-title mc-name">While a game runs</h2></div>
       <div class="card-body flex flex-col gap-2.5">
         <label class="flex items-center gap-2">
-          <input type="checkbox" class="check" :checked="hide" @change="save(discord, ($event.target as HTMLInputElement).checked)" />
+          <input type="checkbox" class="check" :checked="hide" @change="save({ hide_while_playing: ($event.target as HTMLInputElement).checked })" />
           Hide Portal while a game runs
         </label>
         <div class="text-xs text-(--muted)">
           Portal's window goes when the game starts and comes back when it closes. Meanwhile Portal keeps running, so the Discord status and your play time keep
           working, and its icon sits in the system tray: click it to show Portal.
+        </div>
+      </div>
+    </section>
+
+    <section v-if="linked.length > 1" class="card" aria-labelledby="curseforge-title">
+      <div class="card-head"><h2 id="curseforge-title" class="card-title mc-name">CurseForge packs</h2></div>
+      <div class="card-body flex flex-col gap-2.5">
+        <div>
+          <label class="label" for="curseforge-panel">Ask CurseForge through</label>
+          <select id="curseforge-panel" class="select w-full" :value="curseforge ?? ''" @change="save({ curseforge_panel: ($event.target as HTMLSelectElement).value || null })">
+            <option value="">Each panel in turn, until one answers</option>
+            <option v-for="p in linked" :key="p.id" :value="p.id">{{ p.name }}</option>
+          </select>
+        </div>
+        <div class="text-xs text-(--muted)">
+          CurseForge only answers to a key, and a panel holds one. This is the panel Portal asks when you search or install a CurseForge pack without a server. It
+          needs version 1.9.12 or newer and a CurseForge key.
         </div>
       </div>
     </section>

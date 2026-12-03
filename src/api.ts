@@ -285,6 +285,8 @@ export interface Settings {
   discord: boolean;
   account_name: string | null;
   hide_while_playing: boolean;
+  // The id of the linked panel CurseForge is asked through; null asks each in turn.
+  curseforge_panel: string | null;
 }
 
 export interface DeviceCode {
@@ -303,7 +305,8 @@ export const panelPairPoll = (number: number) => invoke<Linked | null>("panel_pa
 export const panelPairCancel = (number: number) => invoke<void>("panel_pair_cancel", { number });
 export const panelRemove = (id: string) => invoke<void>("panel_remove", { id });
 export const settingsGet = () => invoke<Settings>("settings_get");
-export const settingsSet = (discord: boolean, hideWhilePlaying: boolean) => invoke<Settings>("settings_set", { discord, hideWhilePlaying });
+export const settingsSet = (s: Pick<Settings, "discord" | "hide_while_playing" | "curseforge_panel">) =>
+  invoke<Settings>("settings_set", { discord: s.discord, hideWhilePlaying: s.hide_while_playing, curseforgePanel: s.curseforge_panel });
 export const openPage = (url: string) => invoke<void>("open_page", { url });
 export const accountSignInStart = () => invoke<DeviceCode>("account_sign_in_start");
 export const accountSignInPoll = () => invoke<string | null>("account_sign_in_poll");
