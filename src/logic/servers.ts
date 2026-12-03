@@ -63,8 +63,16 @@ export const findServer = (l: PanelServers[] | null, panelId: string, slug: stri
   return entry && server ? { panel: entry.panel, server } : null;
 };
 
-export const instanceFor = (l: Instance[], panelId: string, slug: string): string | null =>
-  l.find((i) => i.source.kind === "server" && i.source.panel === panelId && i.source.server === slug)?.id ?? null;
+export const instanceFor = (l: Instance[], panelId: string, slug: string): Instance | null =>
+  l.find((i) => i.source.kind === "server" && i.source.panel === panelId && i.source.server === slug) ?? null;
+
+// Said before Join: what the join will change in the instance the player already has.
+export function packBehind(i: Instance | null, s: Server): string | null {
+  const mine = i?.source.kind === "server" ? i.source.pack : null;
+  if (!mine || !s.modpack?.version || mine.version === s.modpack.version) return null;
+  const name = (v: { version: string | null; version_name: string | null }) => v.version_name ?? v.version;
+  return `Your instance has pack version ${name(mine)}, and the server runs ${name(s.modpack)}. Join installs the server's version first: the pack's files are replaced, your own mods stay, and your worlds are copied before anything changes.`;
+}
 
 export function playersLine(s: Server): string | null {
   if (s.state !== "running") return "The server is not running.";

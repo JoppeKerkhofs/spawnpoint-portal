@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { PackVersion } from "../api";
-import { defaultPackVersion, packVersionText } from "./packs";
+import { catalogueLabel, catalogueNote, defaultPackVersion, packPage, packVersionText } from "./packs";
 
 const v = (id: string, version_type: string, loaders = ["fabric"]): PackVersion => ({ id, name: `${id}.0`, game_versions: ["1.21.1"], loaders, version_type });
 
@@ -14,4 +14,15 @@ test("the newest release is chosen first, a beta only when there is nothing else
   expect(defaultPackVersion([v("3", "beta"), v("2", "release"), v("1", "release")])).toBe("2");
   expect(defaultPackVersion([v("3", "beta")])).toBe("3");
   expect(defaultPackVersion([])).toBe("");
+});
+
+test("each catalogue has its name, its pages and what to know before an install", () => {
+  const hit = { project_id: "100", slug: "ftb-stoneblock-3" };
+  expect(packPage("ftb", hit)).toBe("https://www.feed-the-beast.com/modpacks/100-ftb-stoneblock-3");
+  expect(packPage("curseforge", { project_id: "all-the-mods-10", slug: "all-the-mods-10" })).toBe("https://www.curseforge.com/minecraft/modpacks/all-the-mods-10");
+  expect(packPage("modrinth", { project_id: "AANobbMI", slug: "sodium" })).toBe("https://modrinth.com/project/AANobbMI");
+  expect(catalogueLabel("ftb")).toBe("FTB");
+  expect(catalogueLabel("other")).toBe("other");
+  expect(catalogueNote("modrinth")).toBeNull();
+  expect(catalogueNote("curseforge")).toContain("a panel you linked");
 });

@@ -1,21 +1,24 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
-import { packInstall, packVersions, packsSearch, type CommandError, type Instance, type ModHit, type PackVersion } from "../api";
+import { computed, onMounted, ref, watch } from "vue";
+import { packInstall, packVersions, packsSearch, type Catalogue, type CommandError, type Instance, type ModHit, type PackVersion } from "../api";
 import { errorText } from "../logic/format";
-import { downloadsText, projectPage } from "../logic/mods";
+import { downloadsText } from "../logic/mods";
 import { busy, withProgress } from "../logic/operation";
-import { defaultPackVersion, packVersionText } from "../logic/packs";
+import { catalogueLabel, catalogueNote, catalogues, defaultPackVersion, packPage, packVersionText } from "../logic/packs";
 import { useSearch } from "../logic/search";
 import AppButton from "./AppButton.vue";
 import Icon from "./Icon.vue";
 import Note from "./Note.vue";
 import Picture from "./Picture.vue";
+import SegFilter from "./SegFilter.vue";
 import Skeleton from "./Skeleton.vue";
 
 // "done" also follows a failed install: it can leave an instance behind.
 const emit = defineEmits<{ installed: [instance: Instance]; done: []; page: [url: string]; back: [] }>();
 
-const { query, hits, more, loading, failure, load } = useSearch(packsSearch);
+const catalogue = ref<Catalogue>("modrinth");
+const source = computed(() => catalogueLabel(catalogue.value));
+const { query, hits, more, loading, failure, load } = useSearch((q, offset) => packsSearch(catalogue.value, q, offset));
 const field = ref<HTMLInputElement | null>(null);
 const row: Array<[string, string]> = [["32px", "32px"], ["flex", "14px"], ["70px", "26px"]];
 
@@ -25,6 +28,11 @@ const versions = ref<PackVersion[] | null>(null);
 const version = ref("");
 const versionsError = ref<CommandError | null>(null);
 
+watch(catalogue, () => {
+  chosen.value = null;
+  load();
+});
+
 async function choose(h: ModHit) {
   chosen.value = h;
   name.value = h.title;
@@ -32,7 +40,7 @@ async function choose(h: ModHit) {
   version.value = "";
   versionsError.value = null;
   try {
-    const list = await packVersions(h.project_id, "");
+    const list = await packVersions(catalogue.value, h.project_id, "");
     if (chosen.value !== h) return;
     versions.value = list;
     version.value = defaultPackVersion(list);
@@ -45,7 +53,7 @@ async function install() {
   const h = chosen.value;
   const v = versions.value?.find((x) => x.id === version.value);
   if (!h || !v || !name.value.trim()) return;
-  const made = await withProgress(name.value.trim(), () => packInstall(name.value.trim(), h.project_id, v.id, v.name, h.icon), `pack:${h.project_id}`);
+  const made = await withProgress(name.value.trim(), () => packInstall(catalogue.value, name.value.trim(), h.project_id, v.id, v.name, h.icon), `pack:${h.project_id}`);
   emit("done");
   if (made) emit("installed", made);
 }
@@ -57,12 +65,13 @@ onMounted(() => field.value?.focus());
   <section class="card" aria-labelledby="packs-heading">
     <div class="card-head flex-wrap">
       <h2 id="packs-heading" class="card-title mc-name">Install a pack</h2>
-      <span class="card-meta">Modrinth</span>
+      <SegFilter v-model="catalogue" :options="catalogues" />
       <span class="flex-1" />
-      <label for="packs-search" class="sr-only">Search Modrinth packs</label>
-      <input id="packs-search" ref="field" v-model="query" class="input" style="width: 220px; height: 30px" placeholder="Search Modrinth packs" @keydown.enter="load()" />
+      <label for="packs-search" class="sr-only">Search {{ source }} packs</label>
+      <input id="packs-search" ref="field" v-model="query" class="input" style="width: 220px; height: 30px" :placeholder="`Search ${source} packs`" @keydown.enter="load()" />
       <AppButton variant="secondary" size="small" @click="emit('back')">Close</AppButton>
     </div>
+    <div v-if="catalogueNote(catalogue)" class="row text-xs text-(--muted)">{{ catalogueNote(catalogue) }}</div>
     <div v-if="loading && !hits.length" class="px-4" aria-busy="true">
       <Skeleton :rows="[row, row, row]" />
     </div>
@@ -74,7 +83,7 @@ onMounted(() => field.value?.focus());
           <span class="min-w-0 flex-1">
             <span class="flex items-baseline gap-2">
               <span class="truncate font-bold">{{ h.title }}</span>
-              <span class="shrink-0 text-xs text-(--muted)">by {{ h.author }}</span>
+              <span v-if="h.author" class="shrink-0 text-xs text-(--muted)">by {{ h.author }}</span>
             </span>
             <span class="block truncate text-xs text-(--muted)">{{ h.description }}</span>
           </span>
@@ -83,9 +92,9 @@ onMounted(() => field.value?.focus());
             variant="secondary"
             size="small"
             icon="external"
-            :aria-label="`Open the page of ${h.title} on Modrinth`"
-            title="Open its page on Modrinth"
-            @click="emit('page', projectPage(null, h.project_id))"
+            :aria-label="`Open the page of ${h.title} on ${source}`"
+            :title="`Open its page on ${source}`"
+            @click="emit('page', packPage(catalogue, h))"
           />
           <span class="flex w-28 shrink-0 justify-end">
             <AppButton
@@ -125,7 +134,7 @@ onMounted(() => field.value?.focus());
     </template>
     <div v-if="failure" class="px-4 pb-4 pt-3" role="alert">
       <Note kind="err">
-        <strong>Couldn’t reach Modrinth.</strong>
+        <strong>Couldn’t load the packs from {{ source }}.</strong>
         <div>{{ errorText(failure) }}</div>
         <AppButton variant="secondary" size="small" class="mt-2" @click="load(hits.length)">Try again</AppButton>
       </Note>

@@ -101,8 +101,8 @@ pub async fn settings_get(state: State<'_, AppState>) -> CmdResult<Settings> {
 }
 
 #[tauri::command]
-pub async fn settings_set(app: AppHandle, state: State<'_, AppState>, discord: bool) -> CmdResult<Settings> {
-    let new = Settings { discord, ..settings::load(&state.paths) };
+pub async fn settings_set(app: AppHandle, state: State<'_, AppState>, discord: bool, hide_while_playing: bool) -> CmdResult<Settings> {
+    let new = Settings { discord, hide_while_playing, ..settings::load(&state.paths) };
     settings::save(&state.paths, &new)?;
     refresh_presence(&app);
     Ok(new)

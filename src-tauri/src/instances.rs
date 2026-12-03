@@ -1,13 +1,15 @@
 use crate::state::{AppState, CmdResult, CommandError, Running, claim, end_all_runs, end_run, forward_progress, list_running, refuse_if_running, shown};
 use portal_core::download::numbered;
 use portal_core::instance::{self, Instance, Kind, Listing, ModFile, PackRef};
-use portal_core::pack::{self, modrinth};
+use portal_core::pack::{self, curseforge, ftb, modrinth};
 use portal_core::launch::DEFAULT_MEMORY_MB;
 use portal_core::loader::{self, Loader};
-use portal_core::{Error, Paths, auth, discord, gamefiles, gamelog, join as core_join, mods, panel, play, settings};
+use portal_core::{Error, Paths, auth, discord, gamefiles, gamelog, join as core_join, mods, options, panel, play, settings, worlds};
 use serde::Serialize;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -70,10 +72,53 @@ pub fn record_open_runs(app: &AppHandle) {
     });
 }
 
+const TRAY: &str = "portal";
+
+// Hides, never exits: the Discord status, the watch on the game and the play time live in this process.
+// Without a tray icon there is no way back to the window while the game runs, so then it stays.
+fn hide_window(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else { return };
+    if app.tray_by_id(TRAY).is_none() {
+        let menu = MenuItem::with_id(app, "show", "Show Portal", true, None::<&str>).and_then(|show| Menu::with_items(app, &[&show]));
+        let (Ok(menu), Some(icon)) = (menu, app.default_window_icon().cloned()) else { return };
+        let tray = TrayIconBuilder::with_id(TRAY)
+            .icon(icon)
+            .tooltip("Spawnpoint Portal: a game is running")
+            .menu(&menu)
+            .show_menu_on_left_click(false)
+            .on_menu_event(|app, _| show_window(app))
+            .on_tray_icon_event(|tray, event| {
+                if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                    show_window(tray.app_handle());
+                }
+            })
+            .build(app);
+        if tray.is_err() {
+            return;
+        }
+    }
+    let _ = window.hide();
+}
+
+// Also when the window was never hidden: then it only loses a tray icon it does not have.
+fn show_window(app: &AppHandle) {
+    if app.remove_tray_by_id(TRAY).is_none() {
+        return;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
 fn watch(app: AppHandle, paths: Paths, id: String, mut child: std::process::Child) {
     let started_at = now_secs();
     app.state::<AppState>().running.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone(), started_at);
     refresh_presence(&app);
+    if settings::load(&paths).hide_while_playing {
+        hide_window(&app);
+    }
     tauri::async_runtime::spawn(async move {
         let code = tokio::task::spawn_blocking(move || child.wait()).await.ok().and_then(|r| r.ok()).and_then(|s| s.code());
         let state = app.state::<AppState>();
@@ -81,6 +126,10 @@ fn watch(app: AppHandle, paths: Paths, id: String, mut child: std::process::Chil
             let _ = instance::record_played(&paths, &id, started_at, seconds_played(started_at, now_secs()));
         });
         refresh_presence(&app);
+        // Back when the last game stops, also after a crash: the offer of its log must be seen.
+        if list_running(&state.running).is_empty() {
+            show_window(&app);
+        }
         let _ = app.emit("game-exited", GameExited { instance: id, code });
     });
 }
@@ -187,19 +236,39 @@ pub async fn mods_install(app: AppHandle, state: State<'_, AppState>, id: String
 }
 
 #[tauri::command]
-pub async fn packs_search(state: State<'_, AppState>, query: String, offset: usize) -> CmdResult<mods::Found> {
-    Ok(modrinth::search(&state.client, mods::API, &query, offset).await?)
+pub async fn mods_update_all(app: AppHandle, state: State<'_, AppState>, id: String, kind: Kind) -> CmdResult<mods::Outcome> {
+    let _claim = claim(&state.busy, &id)?;
+    refuse_if_running(&state.running, &id)?;
+    let inst = instance::load(&state.paths, &id)?;
+    Ok(mods::update_all(&state.client, mods::API, &state.paths, &inst, kind, &numbered(vec!["mods"], forwarder(&app))).await?)
+}
+
+// The catalogues a pack is installed from without a server. CurseForge is asked through a linked panel.
+#[tauri::command]
+pub async fn packs_search(state: State<'_, AppState>, catalogue: String, query: String, offset: usize) -> CmdResult<mods::Found> {
+    Ok(match catalogue.as_str() {
+        "modrinth" => modrinth::search(&state.client, mods::API, &query, offset).await?,
+        "ftb" => ftb::search(&state.client, ftb::API, &query).await?,
+        "curseforge" => curseforge::search(&state.paths, &query).await?,
+        other => return Err(Error::Other(format!("unknown pack catalogue: {other}")).into()),
+    })
 }
 
 #[tauri::command]
-pub async fn pack_versions(state: State<'_, AppState>, project: String, version: String) -> CmdResult<Vec<modrinth::PackVersion>> {
-    Ok(modrinth::versions(&state.client, mods::API, &project, &version).await?)
+pub async fn pack_versions(state: State<'_, AppState>, catalogue: String, project: String, version: String) -> CmdResult<Vec<modrinth::PackVersion>> {
+    Ok(match catalogue.as_str() {
+        "modrinth" => modrinth::versions(&state.client, mods::API, &project, &version).await?,
+        "ftb" => ftb::versions(&state.client, ftb::API, &project).await?,
+        "curseforge" => curseforge::versions(&state.paths, &project).await?,
+        other => return Err(Error::Other(format!("unknown pack catalogue: {other}")).into()),
+    })
 }
 
 #[tauri::command]
 pub async fn pack_install(
     app: AppHandle,
     state: State<'_, AppState>,
+    catalogue: String,
     name: String,
     project: String,
     version: String,
@@ -207,7 +276,7 @@ pub async fn pack_install(
     picture: Option<String>,
 ) -> CmdResult<Instance> {
     let _claim = claim(&state.busy, &format!("pack:{project}"))?;
-    let pack = PackRef { catalogue: "modrinth".into(), project, version, version_name };
+    let pack = PackRef { catalogue, project, version, version_name };
     let progress = numbered(play::SYNC_STAGES.to_vec(), forwarder(&app));
     Ok(pack::install_new(&state.client, &state.paths, &name, pack, picture, &progress).await?.0)
 }
@@ -252,6 +321,38 @@ pub async fn pack_update(app: AppHandle, state: State<'_, AppState>, id: String,
     refuse_if_running(&state.running, &id)?;
     let progress = numbered(play::SYNC_STAGES.to_vec(), forwarder(&app));
     Ok(pack::update(&state.client, &state.paths, &id, &version, version_name, &progress).await?.0)
+}
+
+#[tauri::command]
+pub async fn instance_copy_settings(state: State<'_, AppState>, id: String, from: String) -> CmdResult<()> {
+    let _claim = claim(&state.busy, &id)?;
+    refuse_if_running(&state.running, &id)?;
+    Ok(options::copy(&state.paths, &from, &id)?)
+}
+
+#[tauri::command]
+pub async fn worlds_list(state: State<'_, AppState>, id: String) -> CmdResult<worlds::Worlds> {
+    let paths = state.paths.clone();
+    Ok(tokio::task::spawn_blocking(move || worlds::list(&paths, &id)).await.map_err(|e| Error::Other(e.to_string()))??)
+}
+
+// One command for the four changes: each refuses while the game runs and answers with the new list.
+#[tauri::command]
+pub async fn worlds_change(state: State<'_, AppState>, id: String, action: String, name: String) -> CmdResult<worlds::Worlds> {
+    let _claim = claim(&state.busy, &id)?;
+    refuse_if_running(&state.running, &id)?;
+    let paths = state.paths.clone();
+    let work = move || -> portal_core::Result<worlds::Worlds> {
+        match action.as_str() {
+            "back_up" => worlds::back_up(&paths, &id, &name).map(|_| ())?,
+            "restore" => worlds::restore(&paths, &id, &name)?,
+            "delete" => worlds::delete(&paths, &id, &name)?,
+            "delete_copy" => worlds::delete_copy(&paths, &id, &name)?,
+            other => return Err(Error::Other(format!("unknown action {other}"))),
+        }
+        worlds::list(&paths, &id)
+    };
+    Ok(tokio::task::spawn_blocking(work).await.map_err(|e| Error::Other(e.to_string()))??)
 }
 
 #[tauri::command]
@@ -364,12 +465,16 @@ pub async fn open_mods_folder(app: AppHandle, state: State<'_, AppState>, id: St
     open_folder(&app, &mods)
 }
 
+// A folder of the game the player may open: "screenshots" or "saves".
 #[tauri::command]
-pub async fn open_screenshots_folder(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
+pub async fn open_game_folder(app: AppHandle, state: State<'_, AppState>, id: String, folder: String) -> CmdResult<()> {
+    if !["screenshots", "saves"].contains(&folder.as_str()) {
+        return Err(Error::Other(format!("{folder} is not a folder Portal opens")).into());
+    }
     let inst = instance::load(&state.paths, &id)?;
-    let shots = instance::game_dir(&state.paths, &inst.id).join("screenshots");
-    std::fs::create_dir_all(&shots).map_err(Error::from)?;
-    open_folder(&app, &shots)
+    let dir = instance::game_dir(&state.paths, &inst.id).join(folder);
+    std::fs::create_dir_all(&dir).map_err(Error::from)?;
+    open_folder(&app, &dir)
 }
 
 #[tauri::command]

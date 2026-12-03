@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Instance, InstalledMod, ModFile, Source } from "../api";
 import { memoryLabel } from "./format";
-import { browseNote, deleteBody, downloadsText, filterMods, handHeading, instanceSummary, isHttps, installedSentence, memoryOptions, modCounts, modsText, noModsText, noResultsText, orderMods, resultControl, skippedName, updatableMod, modIcon, modPage } from "./mods";
+import { browseNote, deleteBody, downloadsText, filterMods, handHeading, instanceSummary, isHttps, installedSentence, updatableCount, updatedSentence, memoryOptions, modCounts, modsText, noModsText, noResultsText, orderMods, resultControl, skippedName, updatableMod, modIcon, modPage } from "./mods";
 
 const m = (name: string, managed: boolean): ModFile => ({ name, size: 1, managed });
 const inst = (extra: Partial<Instance> = {}): Instance => ({
@@ -94,6 +94,13 @@ test('what installing says', () => {
   expect(installedSentence({ installed: ['Sodium'], failed: [{ name: 'a.jar', reason: 'The old file a.jar could not be removed: remove it yourself.' }] })).toBe(
     'Installed Sodium. The old file a.jar could not be removed: remove it yourself.',
   )
+})
+test('update all counts the rows with a newer build and says what happened', () => {
+  const known = [im({ file: 'a.jar', project: 'P1', update: true }), im({ file: 'b.jar', project: 'P2', update: true }), im({ file: 'p.jar', project: 'P3', update: true, managed: true })]
+  expect(updatableCount([m('a.jar', false), m('b.jar', false), m('p.jar', true), m('c.jar', false)], known)).toBe(2)
+  expect(updatableCount([m('a.jar', false)], null)).toBe(0)
+  expect(updatedSentence({ installed: ['Sodium', 'Iris'], failed: [] })).toBe('Updated 2 mods.')
+  expect(updatedSentence({ installed: ['Sodium'], failed: [{ name: 'Iris', reason: 'no build' }] })).toBe('Updated 1 mod. Iris was not updated: no build.')
 })
 test('browser texts', () => {
   expect(noResultsText({ kind: 'neoforge', version: '21.1.0' }, '1.21.1')).toBe('No mods found for NeoForge on Minecraft 1.21.1.')

@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
 import type { PanelServers, Players, Server } from "../api";
 import type { Playing } from "./operation";
-import { detailRows, findServer, instanceFor, joinButton, joinNote, mayPoll, playersLine, playersText, runsText, serverSummaryLine, serversState, serversSummary } from "./servers";
+import { detailRows, findServer, instanceFor, packBehind, joinButton, joinNote, mayPoll, playersLine, playersText, runsText, serverSummaryLine, serversState, serversSummary } from "./servers";
 import { minecraftText } from "./format";
 
 const srv = (extra: Partial<Server> = {}): Server => ({
-  slug: "s", name: "S", hostname: "s.example", state: "running", game_version: "26.3", modpack: null, loader: null, players: null, picture: null, detail: null, ...extra,
+  slug: "s", name: "S", hostname: "s.example", state: "running", game_version: "26.3", modpack: null, loader: null, players: null, picture: null, detail: null, map: null, ...extra,
 });
 const panel = (id: string) => ({ id, address: `https://${id}.example`, name: id });
 const joppe = (): PanelServers => ({
@@ -84,8 +84,18 @@ test("finding the open server and its instance", () => {
   expect(findServer(null, "lien", "x")).toBeNull();
   const inst = (id: string, panel: string, server: string) => ({ id, source: { kind: "server", panel, server, pack: null } }) as never;
   const own = { id: "o", source: { kind: "own" } } as never;
-  expect(instanceFor([own, inst("a", "lien", "y"), inst("b", "lien", "x")], "lien", "x")).toBe("b");
+  expect(instanceFor([own, inst("a", "lien", "y"), inst("b", "lien", "x")], "lien", "x")?.id).toBe("b");
   expect(instanceFor([own], "lien", "x")).toBeNull();
+});
+
+test("a join that will replace the pack is said before it", () => {
+  const mine = (version: string) => ({ id: "i", source: { kind: "server", panel: "p", server: "s", pack: { catalogue: "modrinth", project: "x", version, version_name: "1.2" } } }) as never;
+  const server = srv({ modpack: { catalogue: "modrinth", project: "x", version: "NEW", version_name: "1.3" } });
+  expect(packBehind(mine("OLD"), server)).toContain("has pack version 1.2, and the server runs 1.3");
+  expect(packBehind(mine("NEW"), server)).toBeNull();
+  expect(packBehind(null, server)).toBeNull();
+  expect(packBehind(mine("OLD"), srv())).toBeNull();
+  expect(packBehind(mine("OLD"), srv({ modpack: { catalogue: "modrinth", project: "x", version: null, version_name: null } }))).toBeNull();
 });
 
 test("summary line and details rows", () => {

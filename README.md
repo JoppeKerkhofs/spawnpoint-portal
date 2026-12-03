@@ -65,18 +65,18 @@ Instances, game files, Java runtimes and settings are under `%APPDATA%\Spawnpoin
 
 ## The window
 
-- **Servers**: every linked panel's servers, with state, players and what they run. Join syncs the pack and starts the game. Before another version of a pack is installed, the instance's own worlds are copied to `world-backups` in its folder; the newest three copies are kept. A sync also brings the files the server's owner ticked for players in the panel, such as configuration: the server's copy replaces yours, and yours is kept beside it as `<name>.portal-backup`.
-- **Instances**: your instances, a form to create a plain one, and **Install a pack**: search Modrinth's packs, pick a version and install it as an instance, without a server. Instances Portal cannot read are listed with a button to show their folder.
-- **An instance**: memory, your own Java arguments (and, read-only, the ones its server sets for every player), another version of its pack or a new check of the pack's files (for a Modrinth pack installed without a server), renaming it in its title (the pencil), duplicating it (a copy named after it, with its mods, configs and worlds), another Minecraft version or mod loader for an instance you made yourself, exporting it as a `.mrpack` file for someone else (its mods, resource packs, shaders and the mods' settings, never its worlds; **Import a file** on the Instances page installs one), the mods folder, the screenshots folder, adding and removing your own mods, and the same for resource packs and shaders (browsed on Modrinth, or a zip file of your own), files a pack's author does not allow launchers to download (to fetch by hand), the log of its last start (the newest crash report, what the game printed and `latest.log`, with any sign-in token left out), and delete.
+- **Servers**: every linked panel's servers, with state, players and what they run. Join syncs the pack and starts the game. A server's own page has its address to copy for a friend, a button to its web map when it has one, and says so before a join replaces your instance's pack version. Before another version of a pack is installed, the instance's own worlds are copied to `world-backups` in its folder; the newest three copies are kept. A sync also brings the files the server's owner ticked for players in the panel, such as configuration: the server's copy replaces yours, and yours is kept beside it as `<name>.portal-backup`.
+- **Instances**: your instances, a form to create a plain one, and **Install a pack**: search the packs of Modrinth, FTB or CurseForge, pick a version and install it as an instance, without a server. CurseForge only answers to a key, so its packs are asked through a panel you linked (version 1.9.12 or newer, with a CurseForge key). Instances Portal cannot read are listed with a button to show their folder.
+- **An instance**: memory, your own Java arguments (and, read-only, the ones its server sets for every player), another version of its pack or a new check of the pack's files (for a pack installed without a server), renaming it in its title (the pencil), duplicating it (a copy named after it, with its mods, configs and worlds), another Minecraft version or mod loader for an instance you made yourself, exporting it as a `.mrpack` file for someone else (its mods, resource packs, shaders and the mods' settings, never its worlds; **Import a file** on the Instances page installs one), the mods folder, the screenshots folder, adding and removing your own mods, updating one or all of them at once, and the same for resource packs and shaders (browsed on Modrinth, or a zip file of your own), its worlds (back one up by hand, bring a copy back, delete one; a restore keeps the world that was there as a copy), copying the game settings of another instance (keys, video, sound; a new instance takes those of the instance you played last by itself), files a pack's author does not allow launchers to download (to fetch by hand), the log of its last start (the newest crash report, what the game printed and `latest.log`, with any sign-in token left out), and delete.
 - **Panels**: link a panel by approving a code on its page, or remove one.
 - **Skins**: the skins you keep in Portal, each shown as a figure you can turn. **Add a skin file** copies a PNG into the `skins` folder of Portal's files, **Keep it** saves the skin you wear now, and **Wear this skin** sends the chosen one to Mojang. A skin has a name and classic or slim arms. A PNG you put in that folder yourself shows up too. The capes your account owns are listed as well: pick one, or none.
-- **Account**: signing in with Microsoft, which starting a game needs (one account; only its sign-in is kept, in the Windows Credential Manager), and the appearance (standard light, dark or following Windows, or blocky).
+- **Account**: signing in with Microsoft, which starting a game needs (one account; only its sign-in is kept, in the Windows Credential Manager), the appearance (standard light, dark or following Windows, or blocky), and **Hide Portal while a game runs**: the window goes when the game starts and comes back when it closes. Portal keeps running meanwhile, so the Discord status and the play time keep working, and its icon in the system tray shows the window again.
 
 The status bar shows the steps of a join and whether the game is running, and offers the log when a game stops without being closed.
 
 ## Command line
 
-The `portal` tool does everything the window does, except searching for packs: `portal pack install` takes a pack's ids. It also installs FTB packs without a server, which the window does not.
+The `portal` tool does everything the window does.
 
 ### Commands
 
@@ -99,8 +99,23 @@ The `portal` tool does everything the window does, except searching for packs: `
                                        name, size, pack or own; with --kind the resource packs or shaders
     portal instance add-mod <id> <file> [--kind <resourcepack|shader>]
     portal instance remove-mod <id> <file name> [--kind <resourcepack|shader>]
+    portal instance update-mods <id>   install the newer build of every mod of your own
+    portal instance copy-settings <id> <from id>
+                                       the keys and settings of another instance; the old ones are
+                                       kept as options.txt.portal-backup
+    portal world list <id>             the worlds of an instance and the copies of them
+    portal world backup <id> <world>   copy a world; the copy is never removed by itself
+    portal world restore <id> <copy>   bring a copy back; the world that is there is kept as a copy
+    portal world delete <id> <world>
+    portal world delete-copy <id> <copy>
     portal pack install ftb <pack> <version> [--name <name>]
     portal pack install modrinth <version id> [--name <name>]
+    portal pack install curseforge <pack> <file number> [--name <name>]
+                                       through a linked panel, which holds the CurseForge key
+    portal pack search <modrinth|ftb|curseforge> [<text>]
+                                       project, name and downloads of the packs found
+    portal pack versions <modrinth|ftb|curseforge> <project>
+                                       id and name of a pack's versions, newest first
     portal pack import <file.mrpack> [--name <name>]
                                        make an instance from a pack; files to fetch by hand are listed
     portal pack update <id> <version>  install another version of the instance's pack over it
@@ -109,6 +124,15 @@ The `portal` tool does everything the window does, except searching for packs: `
     portal login                       sign in with Microsoft: open the page it prints and enter the code
     portal logout                      forget the Microsoft sign-in
     portal whoami                      the signed-in player; join and launch need a sign-in
+    portal skin list                   file, name and arms of each saved skin; * is the one you wear
+    portal skin add <file.png> [--name <name>] [--slim]
+    portal skin rename <file> <name>
+    portal skin arms <file> <classic|slim>
+    portal skin remove <file>
+    portal skin wear <file>            send a saved skin to Mojang
+    portal skin keep                   save the skin you wear now
+    portal cape list                   id and name of each cape you own; * is the one that is on
+    portal cape wear <id|name|none>    a name works when only one cape has it
     portal panel add <address> [--allow-http]
                                        link a Spawnpoint panel: approve the code it prints at
                                        <address>/settings/api-tokens (the token goes in the

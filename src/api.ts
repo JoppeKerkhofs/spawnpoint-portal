@@ -139,6 +139,7 @@ export const instanceSetMemory = (id: string, mb: number) => invoke<Instance>("i
 export const modsSearch = (id: string, kind: ContentKind, query: string, offset: number) => invoke<ModSearch>("mods_search", { id, kind, query, offset });
 export const modsInstalled = (id: string, kind: ContentKind) => invoke<InstalledMod[]>("mods_installed", { id, kind });
 export const modsInstall = (id: string, kind: ContentKind, project: string) => invoke<ModInstall>("mods_install", { id, kind, project });
+export const modsUpdateAll = (id: string, kind: ContentKind) => invoke<ModInstall>("mods_update_all", { id, kind });
 export interface PackVersion {
   id: string;
   name: string;
@@ -147,11 +148,13 @@ export interface PackVersion {
   version_type: string;
 }
 
-export const packsSearch = (query: string, offset: number) => invoke<ModSearch>("packs_search", { query, offset });
+// Where a pack is installed from without a server; CurseForge is asked through a linked panel.
+export type Catalogue = "modrinth" | "ftb" | "curseforge";
+export const packsSearch = (catalogue: Catalogue, query: string, offset: number) => invoke<ModSearch>("packs_search", { catalogue, query, offset });
 // An instance made by the command line has no project: its version finds it.
-export const packVersions = (project: string, version: string) => invoke<PackVersion[]>("pack_versions", { project, version });
-export const packInstall = (name: string, project: string, version: string, versionName: string | null, picture: string | null) =>
-  invoke<Instance>("pack_install", { name, project, version, versionName, picture });
+export const packVersions = (catalogue: Catalogue, project: string, version: string) => invoke<PackVersion[]>("pack_versions", { catalogue, project, version });
+export const packInstall = (catalogue: Catalogue, name: string, project: string, version: string, versionName: string | null, picture: string | null) =>
+  invoke<Instance>("pack_install", { catalogue, name, project, version, versionName, picture });
 export const packUpdate = (id: string, version: string, versionName: string | null) => invoke<Instance>("pack_update", { id, version, versionName });
 export const instanceSetPicture =(id: string, picture: string | null) => invoke<Instance>("instance_set_picture", { id, picture });
 export const instanceCheckManual = (id: string) => invoke<Instance>("instance_check_manual", { id });
@@ -188,7 +191,28 @@ export const loaderVersions = (minecraft: string, loader: string) => invoke<stri
 export const minecraftVersions = () => invoke<MinecraftVersion[]>("minecraft_versions");
 export const packImport = () => invoke<Instance | null>("pack_import");
 export const instanceExport = (id: string) => invoke<string | null>("instance_export", { id });
-export const openScreenshotsFolder = (id: string) => invoke<void>("open_screenshots_folder", { id });
+export const openGameFolder = (id: string, folder: "screenshots" | "saves") => invoke<void>("open_game_folder", { id, folder });
+export interface World {
+  name: string;
+  bytes: number;
+  played_at: number;
+}
+export interface WorldCopy {
+  id: string;
+  world: string;
+  // The pack version the worlds were played on; null for a copy made by hand.
+  pack: string | null;
+  bytes: number;
+  made_at: number;
+}
+export interface Worlds {
+  worlds: World[];
+  copies: WorldCopy[];
+}
+export const instanceCopySettings = (id: string, from: string) => invoke<void>("instance_copy_settings", { id, from });
+export const worldsList = (id: string) => invoke<Worlds>("worlds_list", { id });
+export const worldsChange = (id: string, action: "back_up" | "restore" | "delete" | "delete_copy", name: string) =>
+  invoke<Worlds>("worlds_change", { id, action, name });
 export const openModsFolder = (id: string, kind: ContentKind) => invoke<void>("open_mods_folder", { id, kind });
 export const openInstanceFolder = (id: string) => invoke<void>("open_instance_folder", { id });
 
@@ -232,6 +256,8 @@ export interface Server {
   players: Players | null;
   picture: string | null;
   detail: string | null;
+  // The server's web map, https only; null when it has none or the panel is older than 1.9.12.
+  map: string | null;
 }
 
 export interface PanelServers {
@@ -258,6 +284,7 @@ export interface Linked {
 export interface Settings {
   discord: boolean;
   account_name: string | null;
+  hide_while_playing: boolean;
 }
 
 export interface DeviceCode {
@@ -276,7 +303,7 @@ export const panelPairPoll = (number: number) => invoke<Linked | null>("panel_pa
 export const panelPairCancel = (number: number) => invoke<void>("panel_pair_cancel", { number });
 export const panelRemove = (id: string) => invoke<void>("panel_remove", { id });
 export const settingsGet = () => invoke<Settings>("settings_get");
-export const settingsSet = (discord: boolean) => invoke<Settings>("settings_set", { discord });
+export const settingsSet = (discord: boolean, hideWhilePlaying: boolean) => invoke<Settings>("settings_set", { discord, hideWhilePlaying });
 export const openPage = (url: string) => invoke<void>("open_page", { url });
 export const accountSignInStart = () => invoke<DeviceCode>("account_sign_in_start");
 export const accountSignInPoll = () => invoke<string | null>("account_sign_in_poll");
