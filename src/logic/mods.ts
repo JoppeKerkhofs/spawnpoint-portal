@@ -92,6 +92,17 @@ export function updatableMod(m: ModFile, known: InstalledMod[] | null): Installe
   return k?.update && k.project ? k : undefined;
 }
 
+export const updatableCount = (mods: ModFile[], known: InstalledMod[] | null): number => mods.filter((m) => updatableMod(m, known)).length;
+
+export function updatedSentence(o: ModInstall): string {
+  return [
+    o.installed.length > 0 && `Updated ${modsText(o.installed.length)}.`,
+    ...o.failed.map((f) => (f.reason.startsWith("The old file") ? f.reason : `${f.name} was not updated: ${f.reason}.`)),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function installedSentence(o: ModInstall): string {
   const needed = o.installed.length - 1;
   return [

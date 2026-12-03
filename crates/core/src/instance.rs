@@ -146,7 +146,7 @@ pub fn slug(name: &str) -> String {
     if out.is_empty() { "instance".into() } else { out.into() }
 }
 
-fn dir(paths: &Paths, id: &str) -> PathBuf {
+pub(crate) fn dir(paths: &Paths, id: &str) -> PathBuf {
     paths.instances().join(id)
 }
 
@@ -283,7 +283,7 @@ pub fn set_version(paths: &Paths, id: &str, minecraft: &str, loader: Option<Load
     update(paths, id, |i| (i.minecraft, i.loader) = (minecraft.into(), loader))
 }
 
-fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(crate) fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
@@ -316,7 +316,9 @@ pub fn back_up_worlds(paths: &Paths, id: &str, version: &str) -> Result<Option<P
     let _ = std::fs::remove_dir_all(&to);
     std::fs::rename(&part, &to)?;
 
-    let mut kept: Vec<_> = std::fs::read_dir(&all)?.flatten().filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect();
+    // The copies a player made by hand are not this rule's to remove.
+    let automatic = |e: &std::fs::DirEntry| e.file_name() != crate::worlds::BY_HAND;
+    let mut kept: Vec<_> = std::fs::read_dir(&all)?.flatten().filter(automatic).filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect();
     kept.sort();
     for (_, old) in kept.iter().rev().skip(WORLD_BACKUPS) {
         let _ = std::fs::remove_dir_all(old);

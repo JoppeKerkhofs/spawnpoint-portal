@@ -6,7 +6,10 @@ use serde::Deserialize;
 use super::PackInstall;
 use crate::download::{Download, blocking, fetch};
 use crate::loader::{Loader, LoaderKind};
-use crate::panel::{self, PackFile, Panel};
+use crate::instance::PackRef;
+use crate::mods::{Found, Hit};
+use crate::panel::{self, PackFile, PackSource, Panel};
+use super::modrinth::PackVersion;
 use crate::paths::check_id;
 use crate::sync::{Origin, Wanted};
 use crate::{Error, Paths, Result};
@@ -115,10 +118,10 @@ pub(crate) fn wanted(manifest: &Manifest, files: &[PackFile], archive: &Path) ->
     Ok(PackInstall { minecraft: manifest.minecraft.clone(), loader: manifest.loader.clone(), files: out })
 }
 
-pub async fn resolve(client: &reqwest::Client, paths: &Paths, panel: &Panel, slug: &str) -> Result<PackInstall> {
-    let pack = panel::client_pack(panel, slug).await?;
+pub async fn resolve(client: &reqwest::Client, paths: &Paths, panel: &Panel, source: &PackSource<'_>) -> Result<PackInstall> {
+    let pack = panel::client_pack(panel, source).await?;
     let url = pack.archive.ok_or_else(|| {
-        Error::Other(format!("this pack's author forbids outside downloads; fetch it from {}", pack.page))
+        Error::Other(format!("this pack's author forbids outside downloads; fetch it from {}", pack.page.as_deref().unwrap_or("its page on CurseForge")))
     })?;
     if !url.starts_with("https://") {
         return Err(Error::Other("the panel gave a pack download that is not https".into()));
@@ -133,8 +136,54 @@ pub async fn resolve(client: &reqwest::Client, paths: &Paths, panel: &Panel, slu
     })
     .await?;
     let manifest = parse_manifest(&text)?;
-    let files = panel::client_pack_files(panel, slug, &manifest.files).await?;
+    let files = panel::client_pack_files(panel, source, &manifest.files).await?;
     blocking(move || wanted(&manifest, &files, &path)).await
+}
+
+// CurseForge answers only to a key, and a linked panel holds one: each is asked until one answers.
+async fn any_panel<T, F, Fut>(paths: &Paths, ask: F) -> Result<T>
+where
+    F: Fn(Panel) -> Fut,
+    Fut: std::future::Future<Output = Result<T>>,
+{
+    let mut last = Error::Other("CurseForge packs need a linked panel: CurseForge only answers to the key a panel holds".into());
+    for linked in panel::list(paths)? {
+        match ask(linked).await {
+            Ok(found) => return Ok(found),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
+// A pack from the catalogue, without a server.
+pub async fn resolve_pack(client: &reqwest::Client, paths: &Paths, pack: &PackRef) -> Result<PackInstall> {
+    any_panel(paths, |linked| async move {
+        resolve(client, paths, &linked, &PackSource::Catalogue { pack: &pack.project, file: &pack.version }).await
+    })
+    .await
+}
+
+pub async fn search(paths: &Paths, query: &str) -> Result<Found> {
+    let packs = any_panel(paths, |linked| async move { panel::curseforge_search(&linked, query).await }).await?;
+    let hits = packs
+        .into_iter()
+        .map(|p| Hit {
+            icon: p.icon.filter(|i| panel::picture(i).is_some()),
+            project_id: p.project.clone(),
+            slug: p.project,
+            title: p.name,
+            description: p.description,
+            downloads: p.downloads,
+            author: String::new(),
+        })
+        .collect();
+    Ok(Found { hits, more: false })
+}
+
+pub async fn versions(paths: &Paths, pack: &str) -> Result<Vec<PackVersion>> {
+    let list = any_panel(paths, |linked| async move { panel::curseforge_versions(&linked, pack).await }).await?;
+    Ok(list.into_iter().map(|v| PackVersion { id: v.id, name: v.name, game_versions: Vec::new(), loaders: Vec::new(), version_type: "release".into() }).collect())
 }
 
 #[cfg(test)]

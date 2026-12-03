@@ -14,6 +14,7 @@ import { followSystem, thisComputer } from "../logic/os";
 import { availableVersion, canInstall, checkForUpdate, installBlock, installUpdate, update } from "../logic/update";
 
 const discord = ref(true);
+const hide = ref(false);
 const error = ref<CommandError | null>(null);
 
 const account = ref<string | null>(null);
@@ -30,6 +31,7 @@ onMounted(async () => {
   try {
     const s = await settingsGet();
     discord.value = s.discord;
+    hide.value = s.hide_while_playing;
     account.value = s.account_name;
     playerName.value = s.account_name ?? "";
   } catch (e) {
@@ -37,10 +39,12 @@ onMounted(async () => {
   }
 });
 
-async function setDiscord(on: boolean) {
+async function save(discordOn: boolean, hideOn: boolean) {
   error.value = null;
   try {
-    discord.value = (await settingsSet(on)).discord;
+    const s = await settingsSet(discordOn, hideOn);
+    discord.value = s.discord;
+    hide.value = s.hide_while_playing;
   } catch (e) {
     error.value = e as CommandError;
   }
@@ -129,11 +133,25 @@ const appearance = computed({
       <div class="card-head"><h2 id="discord-title" class="card-title mc-name">Discord</h2></div>
       <div class="card-body flex flex-col gap-2.5">
         <label class="flex items-center gap-2">
-          <input type="checkbox" class="check" :checked="discord" @change="setDiscord(($event.target as HTMLInputElement).checked)" />
+          <input type="checkbox" class="check" :checked="discord" @change="save(($event.target as HTMLInputElement).checked, hide)" />
           Show what I'm playing on Discord
         </label>
         <div class="text-xs text-(--muted)">Discord shows "In menu" while the launcher is open, and the instance's name and Minecraft version while a game runs. Never the server's address.</div>
         <Note v-if="error" kind="err" role="alert">{{ errorText(error) }}</Note>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="hide-title">
+      <div class="card-head"><h2 id="hide-title" class="card-title mc-name">While a game runs</h2></div>
+      <div class="card-body flex flex-col gap-2.5">
+        <label class="flex items-center gap-2">
+          <input type="checkbox" class="check" :checked="hide" @change="save(discord, ($event.target as HTMLInputElement).checked)" />
+          Hide Portal while a game runs
+        </label>
+        <div class="text-xs text-(--muted)">
+          Portal's window goes when the game starts and comes back when it closes. Meanwhile Portal keeps running, so the Discord status and your play time keep
+          working, and its icon sits in the system tray: click it to show Portal.
+        </div>
       </div>
     </section>
 

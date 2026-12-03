@@ -388,6 +388,22 @@ pub async fn set_cape(paths: &Paths, id: Option<&str>) -> Result<Skin> {
     wear_cape(&Hosts::real(), paths, id).await
 }
 
+// What the command line was given for a cape: its id, its name when one cape has it, or "none".
+pub fn pick_cape<'a>(capes: &'a [Cape], wanted: &str) -> Result<Option<&'a str>> {
+    if wanted == "none" {
+        return Ok(None);
+    }
+    if let Some(c) = capes.iter().find(|c| c.id == wanted) {
+        return Ok(Some(&c.id));
+    }
+    let named: Vec<&Cape> = capes.iter().filter(|c| c.name.eq_ignore_ascii_case(wanted)).collect();
+    match named[..] {
+        [c] => Ok(Some(&c.id)),
+        [] => Err(Error::Other(format!("this account has no cape {wanted}"))),
+        _ => Err(Error::Other(format!("several capes are named {wanted}; give the id"))),
+    }
+}
+
 pub fn sign_out(paths: &Paths) -> Result<()> {
     forget(&Hosts::real(), paths)
 }
@@ -524,6 +540,17 @@ mod tests {
         let heads = heads.lock().unwrap();
         let sent: Vec<String> = heads.iter().map(|h| h.to_ascii_lowercase()).filter(|h| h.contains("/capes/active")).collect();
         assert!(sent[0].starts_with("put ") && sent[0].contains("authorization: bearer mc") && sent[1].starts_with("delete "));
+    }
+
+    #[test]
+    fn a_cape_is_named_by_its_id_or_by_a_name_only_one_has() {
+        let cape = |id: &str, name: &str| Cape { id: id.into(), name: name.into(), url: String::new(), active: false };
+        let capes = [cape("c1", "Migrator"), cape("c2", "Vanilla"), cape("c3", "Vanilla")];
+        assert_eq!(pick_cape(&capes, "none").unwrap(), None);
+        assert_eq!(pick_cape(&capes, "c2").unwrap(), Some("c2"));
+        assert_eq!(pick_cape(&capes, "migrator").unwrap(), Some("c1"));
+        assert!(pick_cape(&capes, "Vanilla").unwrap_err().to_string().contains("several"));
+        assert!(pick_cape(&capes, "Cherry").is_err());
     }
 
     #[tokio::test]

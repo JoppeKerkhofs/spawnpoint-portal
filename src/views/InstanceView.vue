@@ -4,6 +4,7 @@ import {
   defaults,
   instanceAddMod,
   instanceCheckManual,
+  instanceCopySettings,
   instanceDelete,
   instanceDuplicate,
   instanceExport,
@@ -16,14 +17,17 @@ import {
   instanceSetMemory,
   instanceSetPicture,
   instanceSetVersion,
+  instances as allInstances,
   modsInstall,
   modsInstalled,
+  modsUpdateAll,
   openModsFolder,
-  openScreenshotsFolder,
+  openGameFolder,
   openPage,
   packUpdate,
   packVersions,
   panels,
+  type Catalogue,
   type CommandError,
   type ContentKind,
   type Defaults,
@@ -47,6 +51,7 @@ import Skeleton from "../components/Skeleton.vue";
 import Picture from "../components/Picture.vue";
 import Tile from "../components/Tile.vue";
 import VersionFields from "../components/VersionFields.vue";
+import WorldsCard from "../components/WorldsCard.vue";
 import ViewHead from "../components/ViewHead.vue";
 import { errorText, lastPlayedText, megabytes, memoryLabel } from "../logic/format";
 import { dropInstance, isHorizon, loaderChoice, playButton } from "../logic/instances";
@@ -70,7 +75,9 @@ import {
   modIcon,
   modPage,
   modSource,
+  updatableCount,
   updatableMod,
+  updatedSentence,
   type ModFilter,
 } from "../logic/mods";
 import { instanceRowKey, leave } from "../logic/focus";
@@ -106,6 +113,7 @@ const opKey = computed(() => (op.value.phase === "idle" ? null : (op.value.key ?
 const isPlaying = computed(() => playing.value.some((p) => p.instance === id));
 const play = computed(() => (instance.value ? playButton(instance.value, op.value, opKey.value, playing.value) : null));
 const updatable = (m: ModFile) => updatableMod(m, known.value);
+const waiting = computed(() => updatableCount(mods.value ?? [], known.value));
 const counts = computed(() => modCounts(mods.value ?? []));
 const shown = computed(() => filterMods(orderMods(mods.value ?? []), filter.value, query.value));
 const filters = computed(() => [
@@ -166,8 +174,16 @@ async function installMod(project: string) {
   await refresh();
 }
 
-// Only a Modrinth pack installed without a server: a server's sync decides its own pack version.
-const pack = computed(() => (instance.value?.source.kind === "pack" && instance.value.source.pack.catalogue === "modrinth" ? instance.value.source.pack : null));
+async function updateAll() {
+  actionError.value = null;
+  modsNote.value = null;
+  const done = await withProgress(instance.value!.name, () => modsUpdateAll(id, kind.value), id);
+  if (done) modsNote.value = { text: updatedSentence(done), kind: done.failed.length ? "warn" : "info" };
+  await refresh();
+}
+
+// Only a pack installed without a server: a server's sync decides its own pack version.
+const pack = computed(() => (instance.value?.source.kind === "pack" ? instance.value.source.pack : null));
 const packList = ref<PackVersion[] | null>(null);
 const packChoice = ref("");
 
@@ -175,7 +191,7 @@ const packChoice = ref("");
 async function loadPackVersions() {
   if (!pack.value) return;
   packChoice.value = pack.value.version;
-  packList.value = await packVersions(pack.value.project, pack.value.version).catch(() => null);
+  packList.value = await packVersions(pack.value.catalogue as Catalogue, pack.value.project, pack.value.version).catch(() => null);
 }
 
 async function changePack() {
@@ -267,6 +283,17 @@ async function setMemory(event: Event) {
     select.value = String(memory.value);
   }
 }
+
+// The other instances whose settings can be copied here; Horizon keeps its own.
+const others = ref<Instance[]>([]);
+const settingsFrom = ref("");
+const settingsCopied = ref<string | null>(null);
+const copySettings = () =>
+  run(async () => {
+    settingsCopied.value = null;
+    await instanceCopySettings(id, settingsFrom.value);
+    settingsCopied.value = others.value.find((o) => o.id === settingsFrom.value)?.name ?? null;
+  });
 
 const javaArgs = ref("");
 watch(() => instance.value?.java_args, (a) => (javaArgs.value = a ?? ""), { immediate: true });
@@ -360,6 +387,7 @@ onMounted(() => {
   loadMods().then(loadKnown);
   panels().then((p) => (knownPanels.value = p), () => {});
   defaults().then((d) => (choices.value = d), () => {});
+  allInstances().then((l) => (others.value = l.instances.filter((i) => i.id !== id && !isHorizon(i.loader))), () => {});
 });
 onUnmounted(() => {
   lastPlayed.value = null;
@@ -418,7 +446,7 @@ onUnmounted(() => {
       <AppButton v-if="ownVersion" variant="secondary" :aria-expanded="versionOpen" @click="toggleVersion">Change version</AppButton>
       <AppButton variant="secondary" :aria-pressed="openLog === id" @click="openLog = openLog === id ? null : id">Log</AppButton>
       <AppButton variant="secondary" icon="folder" @click="run(() => openModsFolder(id, kind))">{{ words.title }} folder</AppButton>
-      <AppButton variant="secondary" icon="folder" @click="run(() => openScreenshotsFolder(id))">Screenshots</AppButton>
+      <AppButton variant="secondary" icon="folder" @click="run(() => openGameFolder(id, 'screenshots'))">Screenshots</AppButton>
       <AppButton
         variant="secondary"
         title="Export: a .mrpack file with the mods, packs and settings, without the worlds"
@@ -520,6 +548,7 @@ onUnmounted(() => {
           <SegFilter v-model="filter" :options="filters" />
           <label for="mod-search" class="sr-only">Search {{ words.many }}</label>
           <input id="mod-search" v-model="query" class="input" style="width: 170px; height: 30px" :placeholder="`Search ${words.many}`" />
+          <AppButton v-if="waiting > 1" variant="secondary" size="small" :disabled="busy || isPlaying" @click="updateAll">Update all ({{ waiting }})</AppButton>
           <AppButton v-if="kind !== 'mod' || instance.loader" ref="browseButton" variant="secondary" size="small" icon="plus" @click="browsing = true">
             Browse {{ words.many }}
           </AppButton>
@@ -575,6 +604,26 @@ onUnmounted(() => {
           </div>
           <div v-if="shown.length === 0" class="row justify-center text-(--muted)">{{ noModsText(query, kind) }}</div>
         </template>
+      </section>
+
+      <WorldsCard :id="id" :disabled="busy || isPlaying" />
+
+      <section v-if="!isHorizon(instance.loader) && others.length" class="card" aria-labelledby="settings-heading">
+        <div class="card-head flex-wrap">
+          <h2 id="settings-heading" class="card-title mc-name">Game settings</h2>
+          <span class="card-meta">Keys, video, sound and language. A new instance starts with the settings of the one you played last.</span>
+        </div>
+        <form class="row flex-wrap" @submit.prevent="copySettings">
+          <label for="settings-from" class="text-[15px] text-(--muted)">Copy settings from</label>
+          <select id="settings-from" v-model="settingsFrom" class="select" style="max-width: 320px">
+            <option value="" disabled>Choose an instance</option>
+            <option v-for="o in others" :key="o.id" :value="o.id">{{ o.name }}</option>
+          </select>
+          <AppButton variant="secondary" type="submit" :disabled="!settingsFrom || busy || isPlaying">Copy settings</AppButton>
+          <span v-if="settingsCopied" class="text-xs text-(--muted)" role="status">
+            Copied from {{ settingsCopied }}. The settings that were here are kept as <span class="mono">options.txt.portal-backup</span>.
+          </span>
+        </form>
       </section>
 
       <section v-if="!isHorizon(instance.loader)" class="card" aria-labelledby="java-heading">

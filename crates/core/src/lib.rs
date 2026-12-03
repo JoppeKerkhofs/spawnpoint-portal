@@ -11,6 +11,7 @@ pub mod java;
 pub mod launch;
 pub mod loader;
 pub mod mods;
+pub mod options;
 pub mod pack;
 pub mod panel;
 pub mod settings;
@@ -22,6 +23,7 @@ pub mod platform;
 pub mod play;
 pub mod secrets;
 pub mod version;
+pub mod worlds;
 
 pub use error::{Error, Result};
 pub use paths::Paths;

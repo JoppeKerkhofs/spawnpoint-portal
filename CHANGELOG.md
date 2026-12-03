@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-03
+
+### Added
+
+- Update all: one button updates every mod of your own that has a newer build.
+- A Worlds card on an instance's page: back a world up by hand, bring a copy back, or delete one. A restore keeps the world that was there as a copy, so it can be undone.
+- A new instance starts with the keys and settings of the instance you played last, and Copy settings on an instance's page takes them from another one.
+- Install a pack also searches FTB and CurseForge. CurseForge packs are asked through a linked panel, version 1.9.12 or newer.
+- Another version of an FTB or CurseForge pack from the instance's page, as for a Modrinth pack.
+- A server's page has a button to its web map, a Copy button for its address, and says so before a join replaces your pack version.
+- Hide Portal while a game runs, on the Account page. Portal keeps running, so the Discord status keeps working, and a tray icon shows the window again.
+- Commands for skins, capes, worlds, updating mods, copying settings and searching packs in the `portal` tool.
+
+### Changed
+
+- Copies of worlds made by hand are never removed by a pack update; only the automatic ones are limited to the newest three.
+
+### Fixed
+
+- Joining a server that runs a CurseForge pack stopped at the list of the pack's files.
+
 ## [0.5.1] - 2026-12-01
 
 ### Added
@@ -106,7 +127,8 @@ First release, for Windows.
 - A standard look, light or dark, and a blocky one, chosen on the Account page.
 - An installer, and a check for newer versions that never installs by itself.
 
-[Unreleased]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.3.0...v0.4.0

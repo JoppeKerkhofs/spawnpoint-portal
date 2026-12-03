@@ -196,6 +196,12 @@ fn clean_picture<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<
     Ok(Option::<String>::deserialize(d)?.filter(|s| picture(s).is_some()))
 }
 
+// The map opens in the player's browser: only a plain https address gets that far.
+fn clean_map<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<String>, D::Error> {
+    let plain = |s: &String| s.starts_with("https://") && s.len() <= 300 && !s.chars().any(|c| c.is_whitespace() || c.is_control());
+    Ok(Option::<String>::deserialize(d)?.filter(plain))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Server {
     pub slug: String,
@@ -213,6 +219,9 @@ pub struct Server {
     // Java arguments the server's owner set for the players' game.
     #[serde(default, deserialize_with = "clean_args")]
     pub client_jvm_opts: Option<String>,
+    // The server's web map; a panel before 1.9.12 does not send it.
+    #[serde(default, deserialize_with = "clean_map")]
+    pub map: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -245,7 +254,53 @@ pub struct ClientPack {
     pub project: u64,
     pub file: u64,
     pub archive: Option<String>,
-    pub page: String,
+    #[serde(default)]
+    pub page: Option<String>,
+}
+
+// A pack in CurseForge's catalogue, as the panel passes it on.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CataloguePack {
+    pub project: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub downloads: u64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CatalogueVersion {
+    pub id: String,
+    pub name: String,
+}
+
+// Whose CurseForge pack is asked for: a server's own, or one from the catalogue by its name and file.
+pub enum PackSource<'a> {
+    Server(&'a str),
+    Catalogue { pack: &'a str, file: &'a str },
+}
+
+impl PackSource<'_> {
+    // The address of the pack and the one of its files.
+    fn paths(&self) -> Result<(String, String)> {
+        match self {
+            PackSource::Server(slug) => {
+                check_id(slug)?;
+                let base = format!("/servers/{}/client-pack", encode(slug));
+                Ok((base.clone(), format!("{base}/files")))
+            }
+            PackSource::Catalogue { pack, file } => {
+                check_id(pack)?;
+                if file.is_empty() || !file.bytes().all(|b| b.is_ascii_digit()) {
+                    return Err(Error::Other(format!("{file:?} is not a CurseForge file number")));
+                }
+                Ok((format!("/curseforge/packs/{}?file={file}", encode(pack)), "/curseforge/files".into()))
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -261,7 +316,7 @@ pub fn missing_abilities(abilities: &[String]) -> Vec<&'static str> {
     ["servers:read", "servers:join"].into_iter().filter(|a| !abilities.iter().any(|x| x == a)).collect()
 }
 
-fn encode(part: &str) -> String {
+pub(crate) fn encode(part: &str) -> String {
     part.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
@@ -432,28 +487,55 @@ fn no_key(panel: &Panel) -> Error {
     Error::Other(format!("the panel {} has no CurseForge key", panel.name))
 }
 
-pub async fn client_pack(panel: &Panel, slug: &str) -> Result<ClientPack> {
-    check_id(slug)?;
-    let resp = call(panel, Method::GET, &format!("/servers/{}/client-pack", encode(slug)), None).await?;
-    if resp.status().as_u16() == 409 {
-        return Err(no_key(panel));
+// 409 is a panel without a key; 404 on the catalogue is a panel from before it had one.
+fn catalogue_answer(panel: &Panel, resp: Response, catalogue: bool) -> Result<Response> {
+    match resp.status().as_u16() {
+        409 => Err(no_key(panel)),
+        404 if catalogue => Err(Error::Other(format!("the panel {} does not have this CurseForge pack, or is older than version 1.9.12", panel.name))),
+        _ => Ok(resp),
     }
-    data(resp).await
 }
 
-pub async fn client_pack_files(panel: &Panel, slug: &str, files: &[u64]) -> Result<Vec<PackFile>> {
-    check_id(slug)?;
-    let path = format!("/servers/{}/client-pack/files", encode(slug));
+pub async fn client_pack(panel: &Panel, source: &PackSource<'_>) -> Result<ClientPack> {
+    let resp = call(panel, Method::GET, &source.paths()?.0, None).await?;
+    data(catalogue_answer(panel, resp, matches!(source, PackSource::Catalogue { .. }))?).await
+}
+
+#[derive(Deserialize)]
+struct PackFiles {
+    files: Vec<PackFile>,
+}
+
+pub async fn client_pack_files(panel: &Panel, source: &PackSource<'_>, files: &[u64]) -> Result<Vec<PackFile>> {
+    let path = source.paths()?.1;
     let mut out = Vec::new();
     for chunk in files.chunks(2000) {
         let body = serde_json::json!({ "files": chunk });
         let resp = call(panel, Method::POST, &path, Some(body)).await?;
-        if resp.status().as_u16() == 409 {
-            return Err(no_key(panel));
-        }
-        out.extend(data::<Vec<PackFile>>(resp).await?);
+        out.extend(data::<PackFiles>(catalogue_answer(panel, resp, false)?).await?.files);
     }
     Ok(out)
+}
+
+#[derive(Deserialize)]
+struct CataloguePacks {
+    packs: Vec<CataloguePack>,
+}
+
+#[derive(Deserialize)]
+struct CatalogueVersions {
+    versions: Vec<CatalogueVersion>,
+}
+
+pub async fn curseforge_search(panel: &Panel, query: &str) -> Result<Vec<CataloguePack>> {
+    let resp = call(panel, Method::GET, &format!("/curseforge/packs?q={}", encode(query)), None).await?;
+    Ok(data::<CataloguePacks>(catalogue_answer(panel, resp, true)?).await?.packs)
+}
+
+pub async fn curseforge_versions(panel: &Panel, pack: &str) -> Result<Vec<CatalogueVersion>> {
+    check_id(pack)?;
+    let resp = call(panel, Method::GET, &format!("/curseforge/packs/{}/versions", encode(pack)), None).await?;
+    Ok(data::<CatalogueVersions>(catalogue_answer(panel, resp, true)?).await?.versions)
 }
 
 #[cfg(test)]
@@ -649,6 +731,15 @@ mod tests {
     }
 
     #[test]
+    fn only_an_https_map_is_kept_and_an_older_panel_sends_none() {
+        let server = |map: &str| serde_json::from_str::<Server>(&format!(r#"{{"slug":"s","name":"S","hostname":"h","state":"running"{map}}}"#)).unwrap().map;
+        assert_eq!(server(r#","map":"https://maps.example.com/s/""#).as_deref(), Some("https://maps.example.com/s/"));
+        for bad in ["", r#","map":null"#, r#","map":"http://maps.example.com/s/""#, r#","map":"https://a b""#, r#","map":"javascript:alert(1)""#] {
+            assert_eq!(server(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
     fn abilities() {
         assert_eq!(missing_abilities(&["servers:read".into()]), vec!["servers:join"]);
         assert!(missing_abilities(&["servers:read".into(), "servers:join".into(), "x".into()]).is_empty());
@@ -807,20 +898,41 @@ mod tests {
     async fn the_pack_needs_a_curseforge_key() {
         let (url, _) = serve(409, b"").await;
         let l = link(&url, "tok-1");
-        let err = client_pack(&l.panel, "atm10").await.unwrap_err();
+        let err = client_pack(&l.panel, &PackSource::Server("atm10")).await.unwrap_err();
         assert_eq!(err.to_string(), "the panel Home has no CurseForge key");
-        let (url, _) = serve(200, br#"{"data":{"project":1,"file":2,"archive":null,"page":"https://x/y"}}"#).await;
+        let (url, _) = serve(200, br#"{"project":1,"file":2,"archive":null,"page":null}"#).await;
         let l = link(&url, "tok-1");
-        let p = client_pack(&l.panel, "atm10").await.unwrap();
+        let p = client_pack(&l.panel, &PackSource::Server("atm10")).await.unwrap();
         assert_eq!((p.project, p.file, p.archive), (1, 2, None));
     }
 
     #[tokio::test]
+    async fn the_catalogue_is_asked_by_name_and_an_older_panel_is_named() {
+        let packs = br#"{"packs":[{"project":"atm-10","name":"ATM10","description":"Many","icon":null,"downloads":5}]}"#;
+        let (url, _, heads) = serve_full(200, packs.to_vec(), String::new()).await;
+        let l = link(&url, "tok-1");
+        assert_eq!(curseforge_search(&l.panel, "all the mods").await.unwrap()[0].project, "atm-10");
+        assert!(heads.lock().unwrap()[0].starts_with("GET /api/v1/curseforge/packs?q=all%20the%20mods "));
+        let (url, _, heads) = serve_full(200, br#"{"versions":[{"id":"7002","name":"4.2"}]}"#.to_vec(), String::new()).await;
+        let l = link(&url, "tok-1");
+        assert_eq!(curseforge_versions(&l.panel, "atm-10").await.unwrap()[0].id, "7002");
+        assert!(heads.lock().unwrap()[0].starts_with("GET /api/v1/curseforge/packs/atm-10/versions "));
+        assert!(curseforge_versions(&l.panel, "../x").await.is_err());
+
+        let from = |file: &'static str| PackSource::Catalogue { pack: "atm-10", file };
+        assert_eq!(from("7002").paths().unwrap(), ("/curseforge/packs/atm-10?file=7002".to_string(), "/curseforge/files".to_string()));
+        assert!(from("7002&x=1").paths().is_err() && from("").paths().is_err());
+        let (url, _) = serve(404, b"").await;
+        let l = link(&url, "tok-1");
+        assert!(curseforge_search(&l.panel, "x").await.unwrap_err().to_string().contains("older than version 1.9.12"));
+    }
+
+    #[tokio::test]
     async fn file_ids_go_in_chunks_of_2000() {
-        let (url, hits) = serve(200, br#"{"data":[{"project":1,"file":2,"name":"a","url":null,"page":"p"}]}"#).await;
+        let (url, hits) = serve(200, br#"{"files":[{"project":1,"file":2,"name":"a","url":null,"page":"p"}]}"#).await;
         let l = link(&url, "tok-1");
         let ids: Vec<u64> = (0..4500).collect();
-        let files = client_pack_files(&l.panel, "atm10", &ids).await.unwrap();
+        let files = client_pack_files(&l.panel, &PackSource::Server("atm10"), &ids).await.unwrap();
         assert_eq!(hits.load(Ordering::SeqCst), 3);
         assert_eq!(files.len(), 3);
     }

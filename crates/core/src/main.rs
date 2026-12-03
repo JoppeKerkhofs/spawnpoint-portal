@@ -9,7 +9,7 @@ use portal_core::loader::{self, Loader};
 use portal_core::pack;
 use portal_core::play::{launch_stages, start_instance};
 use portal_core::sync::Manual;
-use portal_core::{http_client, settings, Error, Paths, Result};
+use portal_core::{http_client, mods, options as game_options, settings, skins, worlds, Error, Paths, Result};
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::Path;
@@ -32,8 +32,22 @@ const USAGE: &str = "usage:
                                            name, size, pack or own
   portal instance add-mod <id> <file> [--kind <resourcepack|shader>]
   portal instance remove-mod <id> <file name> [--kind <resourcepack|shader>]
+  portal instance update-mods <id>         install the newer build of every mod of your own
+  portal instance copy-settings <id> <from id>
+                                           the keys and settings of another instance; the old ones are kept
+  portal world list <id>                   the worlds of an instance and the copies of them
+  portal world backup <id> <world>         copy a world; the copy is never removed by itself
+  portal world restore <id> <copy>         bring a copy back; the world that is there is kept as a copy
+  portal world delete <id> <world>
+  portal world delete-copy <id> <copy>
   portal pack install ftb <pack> <version> [--name <name>]
   portal pack install modrinth <version id> [--name <name>]
+  portal pack install curseforge <pack> <file number> [--name <name>]
+                                           through a linked panel, which holds the CurseForge key
+  portal pack search <modrinth|ftb|curseforge> [<text>]
+                                           project, name and downloads of the packs found
+  portal pack versions <modrinth|ftb|curseforge> <project>
+                                           id and name of a pack's versions, newest first
   portal pack import <file.mrpack> [--name <name>]
   portal pack update <id> <version>        install another version of the instance's pack
   portal panel add <address> [--allow-http]  link a Spawnpoint panel; approve the code it shows
@@ -49,7 +63,16 @@ const USAGE: &str = "usage:
                                            (join and launch need a sign-in first)
   portal login                             sign in with Microsoft: enter the code it prints
   portal logout                            forget the Microsoft sign-in
-  portal whoami                            the signed-in player";
+  portal whoami                            the signed-in player
+  portal skin list                         file, name and arms of each saved skin; * is worn
+  portal skin add <file.png> [--name <name>] [--slim]
+  portal skin rename <file> <name>
+  portal skin arms <file> <classic|slim>
+  portal skin remove <file>
+  portal skin wear <file>                  send a saved skin to Mojang
+  portal skin keep                         save the skin you wear now
+  portal cape list                         id and name of each cape you own; * is on
+  portal cape wear <id|name|none>";
 
 async fn with_progress<T, F: std::future::Future<Output = Result<T>>>(work: impl FnOnce(ProgressTx) -> F) -> Result<T> {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Progress>();
@@ -249,8 +272,106 @@ async fn pack_install(rest: &[String], pack: PackRef) -> Result<()> {
     Ok(())
 }
 
+fn print_skin(s: &skins::Saved, worn: Option<&str>) {
+    let mark = if worn.is_some() && s.texture.as_deref() == worn { "*" } else { " " };
+    println!("{mark} {}  {}  {}", show(&s.file), show(&s.name), if s.slim { "slim" } else { "classic" });
+}
+
+// --slim stands alone; the options() of the other commands all take a value.
+fn skin_add_options(rest: &[String]) -> Result<(Option<String>, bool)> {
+    let slim = rest.iter().any(|r| r == "--slim");
+    let others: Vec<String> = rest.iter().filter(|r| *r != "--slim").cloned().collect();
+    Ok((options(&others, &["--name"])?.remove("--name"), slim))
+}
+
+async fn skin(args: &[String]) -> Result<()> {
+    let paths = Paths::new()?;
+    let saved = |file: &str| -> Result<skins::Saved> {
+        skins::list(&paths)?.into_iter().find(|s| s.file == file).ok_or_else(|| Error::Other(format!("no saved skin {file}")))
+    };
+    match args {
+        [sub] if sub == "list" => {
+            // Without a sign-in the list is the same, only without the mark.
+            let worn = auth::skin(&paths).await.ok().and_then(|s| s.url);
+            for s in skins::list(&paths)? {
+                print_skin(&s, worn.as_deref());
+            }
+        }
+        [sub, file, rest @ ..] if sub == "add" => {
+            let (name, slim) = skin_add_options(rest)?;
+            let name = name.unwrap_or_else(|| Path::new(file).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
+            let mut added = skins::add(&paths, &std::fs::read(file)?, &name)?;
+            if slim {
+                added = skins::update(&paths, &added.file, &added.name, true)?;
+            }
+            print_skin(&added, None);
+        }
+        [sub, file, name] if sub == "rename" => print_skin(&skins::update(&paths, file, name, saved(file)?.slim)?, None),
+        [sub, file, arms] if sub == "arms" && (arms == "classic" || arms == "slim") => {
+            print_skin(&skins::update(&paths, file, &saved(file)?.name, arms == "slim")?, None)
+        }
+        [sub, file] if sub == "remove" => skins::remove(&paths, file)?,
+        [sub, file] if sub == "wear" => {
+            skins::wear(&paths, file).await?;
+        }
+        [sub] if sub == "keep" => print_skin(&skins::keep_current(&paths).await?, None),
+        _ => {
+            println!("{USAGE}");
+            std::process::exit(1);
+        }
+    }
+    Ok(())
+}
+
+async fn cape(args: &[String]) -> Result<()> {
+    let paths = Paths::new()?;
+    let capes = auth::skin(&paths).await?.capes;
+    match args {
+        [sub] if sub == "list" => {
+            for c in &capes {
+                println!("{} {}  {}", if c.active { "*" } else { " " }, show(&c.id), show(&c.name));
+            }
+        }
+        [sub, wanted] if sub == "wear" => {
+            auth::set_cape(&paths, auth::pick_cape(&capes, wanted)?).await?;
+        }
+        _ => {
+            println!("{USAGE}");
+            std::process::exit(1);
+        }
+    }
+    Ok(())
+}
+
 async fn run(args: &[String]) -> Result<()> {
     match args {
+        [cmd, rest @ ..] if cmd == "skin" => skin(rest).await?,
+        [cmd, rest @ ..] if cmd == "cape" => cape(rest).await?,
+        [cmd, sub, id, from] if cmd == "instance" && sub == "copy-settings" => game_options::copy(&Paths::new()?, from, id)?,
+        [cmd, sub, id] if cmd == "world" && sub == "list" => {
+            let all = worlds::list(&Paths::new()?, id)?;
+            for w in &all.worlds {
+                println!("world  {}  {} bytes", show(&w.name), w.bytes);
+            }
+            for c in &all.copies {
+                println!("copy   {}  {} bytes", show(&c.id), c.bytes);
+            }
+        }
+        [cmd, sub, id, world] if cmd == "world" && sub == "backup" => println!("{}", show(&worlds::back_up(&Paths::new()?, id, world)?.id)),
+        [cmd, sub, id, copy] if cmd == "world" && sub == "restore" => worlds::restore(&Paths::new()?, id, copy)?,
+        [cmd, sub, id, world] if cmd == "world" && sub == "delete" => worlds::delete(&Paths::new()?, id, world)?,
+        [cmd, sub, id, copy] if cmd == "world" && sub == "delete-copy" => worlds::delete_copy(&Paths::new()?, id, copy)?,
+        [cmd, sub, id] if cmd == "instance" && sub == "update-mods" => {
+            let (client, paths) = (http_client(), Paths::new()?);
+            let inst = instance::load(&paths, id)?;
+            let out = with_progress(|tx| async move { mods::update_all(&client, mods::API, &paths, &inst, Kind::Mod, &tx).await }).await?;
+            for name in &out.installed {
+                println!("updated {}", show(name));
+            }
+            for f in &out.failed {
+                println!("not updated: {}  {}", show(&f.name), show(&f.reason));
+            }
+        }
         [cmd] if cmd == "versions" => {
             for v in portal_core::gamefiles::supported_versions(&manifest(&http_client()).await?) {
                 if !v.snapshot {
@@ -340,6 +461,33 @@ async fn run(args: &[String]) -> Result<()> {
         [cmd, sub, cat, project, version, rest @ ..] if cmd == "pack" && sub == "install" && cat == "ftb" => {
             pack_install(rest, pack_ref("ftb", project, version)).await?
         }
+        [cmd, sub, cat, project, version, rest @ ..] if cmd == "pack" && sub == "install" && cat == "curseforge" => {
+            pack_install(rest, pack_ref("curseforge", project, version)).await?
+        }
+        [cmd, sub, cat, rest @ ..] if cmd == "pack" && sub == "search" && rest.len() < 2 => {
+            let (client, paths, query) = (http_client(), Paths::new()?, rest.first().map_or("", String::as_str));
+            let found = match cat.as_str() {
+                "modrinth" => pack::modrinth::search(&client, mods::API, query, 0).await?,
+                "ftb" => pack::ftb::search(&client, pack::ftb::API, query).await?,
+                "curseforge" => pack::curseforge::search(&paths, query).await?,
+                other => return Err(Error::Other(format!("unknown pack catalogue: {other}"))),
+            };
+            for h in found.hits {
+                println!("{}  {}  {} downloads", show(&h.project_id), show(&h.title), h.downloads);
+            }
+        }
+        [cmd, sub, cat, project] if cmd == "pack" && sub == "versions" => {
+            let (client, paths) = (http_client(), Paths::new()?);
+            let list = match cat.as_str() {
+                "modrinth" => pack::modrinth::versions(&client, mods::API, project, "").await?,
+                "ftb" => pack::ftb::versions(&client, pack::ftb::API, project).await?,
+                "curseforge" => pack::curseforge::versions(&paths, project).await?,
+                other => return Err(Error::Other(format!("unknown pack catalogue: {other}"))),
+            };
+            for v in list {
+                println!("{}  {}", show(&v.id), show(&v.name));
+            }
+        }
         [cmd, sub, cat, version, rest @ ..] if cmd == "pack" && sub == "install" && cat == "modrinth" => {
             pack_install(rest, pack_ref("modrinth", "", version)).await?
         }
@@ -415,6 +563,14 @@ mod tests {
         for bad in [&["--server"][..], &["--srever", "h"], &["--memory=8"], &["--name", "Bob"], &["--memory", "lots"], &["--dir", "x"], &["--loader", "fabric"]] {
             assert!(launch_options(&args(bad)).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn skin_add_takes_a_name_and_a_lone_slim() {
+        assert_eq!(skin_add_options(&args(&["--slim", "--name", "Alex"])).unwrap(), (Some("Alex".into()), true));
+        assert_eq!(skin_add_options(&[]).unwrap(), (None, false));
+        assert!(skin_add_options(&args(&["--name"])).is_err());
+        assert!(skin_add_options(&args(&["--thin"])).is_err());
     }
 
     #[test]
