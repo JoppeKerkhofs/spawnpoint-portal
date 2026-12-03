@@ -140,6 +140,14 @@ pub async fn resolve(client: &reqwest::Client, paths: &Paths, panel: &Panel, sou
     blocking(move || wanted(&manifest, &files, &path)).await
 }
 
+// The panel the player chose, when it is still linked; otherwise every panel.
+fn asked(mut panels: Vec<Panel>, chosen: Option<&str>) -> Vec<Panel> {
+    if panels.iter().any(|p| Some(p.id.as_str()) == chosen) {
+        panels.retain(|p| Some(p.id.as_str()) == chosen);
+    }
+    panels
+}
+
 // CurseForge answers only to a key, and a linked panel holds one: each is asked until one answers.
 async fn any_panel<T, F, Fut>(paths: &Paths, ask: F) -> Result<T>
 where
@@ -147,7 +155,7 @@ where
     Fut: std::future::Future<Output = Result<T>>,
 {
     let mut last = Error::Other("CurseForge packs need a linked panel: CurseForge only answers to the key a panel holds".into());
-    for linked in panel::list(paths)? {
+    for linked in asked(panel::list(paths)?, crate::settings::load(paths).curseforge_panel.as_deref()) {
         match ask(linked).await {
             Ok(found) => return Ok(found),
             Err(e) => last = e,
@@ -191,6 +199,15 @@ mod tests {
     use super::*;
     use crate::download::testing::tmp_dir;
     use std::io::Write;
+
+    #[test]
+    fn the_chosen_panel_is_the_only_one_asked_while_it_is_linked() {
+        let panels = || ["a", "b"].map(|id| Panel { id: id.into(), address: String::new(), name: id.into() }).to_vec();
+        let ids = |chosen| asked(panels(), chosen).into_iter().map(|p| p.id).collect::<Vec<_>>();
+        assert_eq!(ids(Some("b")), ["b"]);
+        assert_eq!(ids(Some("gone")), ["a", "b"]);
+        assert_eq!(ids(None), ["a", "b"]);
+    }
 
     #[test]
     fn manifest() {
