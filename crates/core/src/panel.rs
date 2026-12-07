@@ -381,8 +381,8 @@ async fn send(
         401 => Err(panel_error(name, "no longer accepts this launcher; link it again")),
         403 => {
             let said = resp.json::<serde_json::Value>().await.ok().and_then(|v| v["message"].as_str().map(String::from)).unwrap_or_default();
-            // The panel's own words when the account lacks two-factor; the token is fine then.
-            Err(panel_error(name, if said.contains("two-factor") {
+            // The panel's own words, unless it is the token: two-factor, or a refusal it passes on.
+            Err(panel_error(name, if !said.is_empty() && !said.contains("ability") {
                 said.chars().take(200).collect()
             } else {
                 format!("this launcher's token may not do that: it needs servers:read and servers:join, granted at {address}/settings/api-tokens")
@@ -841,10 +841,12 @@ mod tests {
 
     #[tokio::test]
     async fn a_missing_ability_names_the_page() {
-        let (url, _) = serve(403, b"").await;
-        let l = link(&url, "tok-1");
-        let msg = servers(&l.panel).await.unwrap_err().to_string();
-        assert!(msg.contains("servers:join") && msg.contains(&format!("{url}/settings/api-tokens")), "{msg}");
+        for said in [&b""[..], br#"{"message":"This token lacks the servers:join ability."}"#] {
+            let (url, _) = serve(403, said).await;
+            let l = link(&url, "tok-1");
+            let msg = servers(&l.panel).await.unwrap_err().to_string();
+            assert!(msg.contains("granted at") && msg.contains(&format!("{url}/settings/api-tokens")), "{msg}");
+        }
         let (url, _) = serve(502, b"").await;
         let l = link(&url, "tok-1");
         assert!(servers(&l.panel).await.unwrap_err().to_string().contains("host service"));
