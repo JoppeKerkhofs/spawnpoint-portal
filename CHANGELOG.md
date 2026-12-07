@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-07
+
+### Fixed
+
+- When a panel refuses something for another reason than the launcher's permissions, Portal shows the panel's own message instead of asking for permissions the launcher already has.
+
+### Security
+
+- The part that reads JSON is updated to a version without two known flaws, one of which let a malformed answer crash Portal.
+
 ## [0.5.3] - 2026-12-03
 
 ### Added
@@ -133,7 +143,8 @@ First release, for Windows.
 - A standard look, light or dark, and a blocky one, chosen on the Account page.
 - An installer, and a check for newer versions that never installs by itself.
 
-[Unreleased]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.3...HEAD
+[Unreleased]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.4...HEAD
+[0.5.4]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.0...v0.5.1
