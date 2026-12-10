@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { packInstall, packVersions, packsSearch, type Catalogue, type CommandError, type Instance, type ModHit, type PackVersion } from "../api";
+import { packInstall, packVersions, packsSearch, type Catalogue, type CommandError, type Instance, type ModHit, type PackSort, type PackVersion } from "../api";
 import { errorText } from "../logic/format";
 import { downloadsText } from "../logic/mods";
 import { busy, withProgress } from "../logic/operation";
@@ -18,7 +18,14 @@ const emit = defineEmits<{ installed: [instance: Instance]; done: []; page: [url
 
 const catalogue = ref<Catalogue>("modrinth");
 const source = computed(() => catalogueLabel(catalogue.value));
-const { query, hits, more, loading, failure, load } = useSearch((q, offset) => packsSearch(catalogue.value, q, offset));
+const sort = ref<PackSort>("relevance");
+const sorts: { value: PackSort; label: string }[] = [
+  { value: "relevance", label: "Relevance" },
+  { value: "downloads", label: "Downloads" },
+  { value: "newest", label: "Newest" },
+  { value: "updated", label: "Recently updated" },
+];
+const { query, hits, more, loading, failure, load, end } = useSearch((q, offset) => packsSearch(catalogue.value, q, sort.value, offset));
 const field = ref<HTMLInputElement | null>(null);
 const row: Array<[string, string]> = [["32px", "32px"], ["flex", "14px"], ["70px", "26px"]];
 
@@ -28,7 +35,7 @@ const versions = ref<PackVersion[] | null>(null);
 const version = ref("");
 const versionsError = ref<CommandError | null>(null);
 
-watch(catalogue, () => {
+watch([catalogue, sort], () => {
   chosen.value = null;
   load();
 });
@@ -69,6 +76,13 @@ onMounted(() => field.value?.focus());
       <span class="flex-1" />
       <label for="packs-search" class="sr-only">Search {{ source }} packs</label>
       <input id="packs-search" ref="field" v-model="query" class="input" style="width: 220px; height: 30px" :placeholder="`Search ${source} packs`" @keydown.enter="load()" />
+      <!-- FTB's catalogue has no order to choose. -->
+      <template v-if="catalogue !== 'ftb'">
+        <label for="packs-sort" class="sr-only">Sort {{ source }} packs by</label>
+        <select id="packs-sort" v-model="sort" class="select" style="width: 190px; height: 30px">
+          <option v-for="s in sorts" :key="s.value" :value="s.value">Sort by: {{ s.label }}</option>
+        </select>
+      </template>
       <AppButton variant="secondary" size="small" @click="emit('back')">Close</AppButton>
     </div>
     <div v-if="catalogueNote(catalogue)" class="row text-xs text-(--muted)">{{ catalogueNote(catalogue) }}</div>
@@ -128,7 +142,8 @@ onMounted(() => field.value?.focus());
           </Note>
         </form>
       </template>
-      <div v-if="more" class="row justify-center">
+      <!-- Scrolling here loads the next packs; the button is for when that did not happen. -->
+      <div v-if="more" :ref="(el) => (end = el as HTMLElement | null)" class="row justify-center">
         <AppButton variant="secondary" size="small" :disabled="loading" @click="load(hits.length)">{{ loading ? "Loading…" : "Load more" }}</AppButton>
       </div>
     </template>

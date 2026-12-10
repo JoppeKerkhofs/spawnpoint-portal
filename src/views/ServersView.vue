@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
-import type { Panel, Server } from "../api";
+import { computed, onMounted, ref, watch } from "vue";
+import { instances, type Instance, type Panel, type Server } from "../api";
 import AppButton from "../components/AppButton.vue";
 import BlockCube from "../components/BlockCube.vue";
 import Card from "../components/Card.vue";
@@ -16,7 +16,7 @@ import { andList, errorText, minecraftText } from "../logic/format";
 import { look } from "../logic/look";
 import { focusRow, serverRowKey, takeReturn } from "../logic/focus";
 import { op, openServer, playing, view } from "../logic/operation";
-import { joinButton, joinServer, list, loadError, loadServers as load, loading, playersText, runsText, serverKey, serversState, serversSummary } from "../logic/servers";
+import { instanceFor, joinButton, joinServer, list, loadError, loadServers as load, loading, needsUpdate, playersText, runsText, serverKey, serversState, serversSummary } from "../logic/servers";
 import { serverPill, serverTexture } from "../logic/visuals";
 
 const state = computed(() => serversState(list.value));
@@ -25,6 +25,11 @@ const opKey = computed(() => (op.value.phase === "idle" ? null : (op.value.key ?
 const blocky = computed(() => look.value.theme === "blocky");
 const panelNames = computed(() => andList((list.value ?? []).map((p) => p.panel.name)));
 const skeletonRow: Array<[string, string]> = [["32px", "32px"], ["flex", "14px"], ["90px", "14px"], ["70px", "30px"]];
+
+// The player's instances, to mark a server that runs something else than its instance.
+const mine = ref<Instance[]>([]);
+watch(list, async () => (mine.value = await instances().then((l) => l.instances, () => [])), { immediate: true });
+const behind = (panel: Panel, s: Server) => needsUpdate(instanceFor(mine.value, panel.id, s.slug), s);
 
 const button = (panel: Panel, s: Server) => joinButton(s, serverKey(panel.id, s.slug), op.value, opKey.value, playing.value);
 
@@ -106,6 +111,7 @@ onMounted(async () => {
             <div class="w-[170px] min-w-0 shrink-0">
               <div class="truncate font-semibold">{{ minecraftText(s.game_version) }}</div>
               <div class="truncate text-xs text-(--muted)" :title="runsText(s)">{{ runsText(s) }}</div>
+              <StatePill v-if="behind(entry.panel, s)" tone="busy" class="mt-[3px]" :title="`The server now runs ${behind(entry.panel, s)}. Your instance is updated on the server's page, or when you join.`">Update</StatePill>
             </div>
             <div class="flex w-32 shrink-0 flex-col items-end gap-[3px]" @click.stop>
               <AppButton

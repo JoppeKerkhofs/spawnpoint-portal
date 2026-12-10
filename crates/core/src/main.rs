@@ -467,9 +467,9 @@ async fn run(args: &[String]) -> Result<()> {
         [cmd, sub, cat, rest @ ..] if cmd == "pack" && sub == "search" && rest.len() < 2 => {
             let (client, paths, query) = (http_client(), Paths::new()?, rest.first().map_or("", String::as_str));
             let found = match cat.as_str() {
-                "modrinth" => pack::modrinth::search(&client, mods::API, query, 0).await?,
+                "modrinth" => pack::modrinth::search(&client, mods::API, query, "relevance", 0).await?,
                 "ftb" => pack::ftb::search(&client, pack::ftb::API, query).await?,
-                "curseforge" => pack::curseforge::search(&paths, query).await?,
+                "curseforge" => pack::curseforge::search(&paths, query, "downloads", 0).await?,
                 other => return Err(Error::Other(format!("unknown pack catalogue: {other}"))),
             };
             for h in found.hits {

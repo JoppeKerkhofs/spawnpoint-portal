@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-10
+
+### Added
+
+- The list of servers marks a server with "Update" when it runs another pack, Minecraft or mod loader version than your instance.
+- Clicking the notification of a server's update opens Portal on that server.
+- The packs of Modrinth and CurseForge can be sorted by relevance, downloads, newest or recently updated when you install one.
+
+### Changed
+
+- The list of packs loads more by itself when you scroll to its end. CurseForge's list no longer stops after its first packs; that needs a panel of version 1.9.15 or newer.
+
 ## [0.5.5] - 2026-12-10
 
 ### Added
@@ -154,7 +166,8 @@ First release, for Windows.
 - A standard look, light or dark, and a blocky one, chosen on the Account page.
 - An installer, and a check for newer versions that never installs by itself.
 
-[Unreleased]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.5...HEAD
+[Unreleased]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.6...HEAD
+[0.5.6]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.5...v0.5.6
 [0.5.5]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.2...v0.5.3
