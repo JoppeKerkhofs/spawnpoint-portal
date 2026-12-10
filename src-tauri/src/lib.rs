@@ -13,6 +13,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             instances::instances,
@@ -42,6 +43,8 @@ pub fn run() {
             instances::instance_log,
             instances::instance_launch,
             instances::join,
+            instances::sync,
+            instances::notify,
             instances::running,
             instances::defaults,
             instances::minecraft_versions,

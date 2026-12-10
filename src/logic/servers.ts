@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import { join, servers, type CommandError, type Instance, type Panel, type PanelServers, type Players, type Server } from "../api";
+import { instances, join, notify, servers, sync, type CommandError, type Instance, type Panel, type PanelServers, type Players, type Server } from "../api";
 import { minecraftText, upper } from "./format";
 import { afterJoin, markPlaying, op, openInstance, playing, withProgress, type Op, type Playing } from "./operation";
 
@@ -14,6 +14,7 @@ export async function loadServers(): Promise<void> {
   try {
     list.value = await servers();
     loadError.value = null;
+    void tellUpdates(list.value);
   } catch (e) {
     loadError.value = e as CommandError;
   } finally {
@@ -24,16 +25,15 @@ export async function loadServers(): Promise<void> {
 export const POLL_MS = 120_000;
 const FOCUS_FLOOR_MS = 30_000;
 
-// A refresh nobody asked for waits while a game is open, something is being prepared, or the window cannot be seen.
-export const mayPoll = (games: number, working: boolean, hidden: boolean, minimized: boolean, sinceLastMs: number, floorMs: number) =>
-  games === 0 && !working && !hidden && !minimized && sinceLastMs >= floorMs;
+// A refresh nobody asked for waits while a game is open or something is being prepared. A minimized
+// window still refreshes: that is when a notification of an update is worth most.
+export const mayPoll = (games: number, working: boolean, sinceLastMs: number, floorMs: number) => games === 0 && !working && sinceLastMs >= floorMs;
 
 // Refreshes the shared list every two minutes and when the window gets the focus back; returns how to stop.
-export function pollServers(minimized: () => Promise<boolean>): () => void {
+export function pollServers(): () => void {
   let last = Date.now();
   const tick = async (floorMs: number) => {
-    const small = await minimized().catch(() => false);
-    if (!mayPoll(playing.value.length, op.value.phase !== "idle", document.hidden, small, Date.now() - last, floorMs)) return;
+    if (!mayPoll(playing.value.length, op.value.phase !== "idle", Date.now() - last, floorMs)) return;
     last = Date.now();
     await loadServers();
   };
@@ -57,6 +57,15 @@ export async function joinServer(panel: Panel, s: Server): Promise<boolean> {
   return true;
 }
 
+// Prepares the server's instance as a join would, and stops before the game.
+export async function syncServer(panel: Panel, s: Server): Promise<boolean> {
+  const instance = await withProgress(s.name, () => sync(panel.id, s.slug), serverKey(panel.id, s.slug));
+  if (!instance) return false;
+  if (instance.manual.length > 0) openInstance(instance.id);
+  void loadServers();
+  return true;
+}
+
 export const findServer = (l: PanelServers[] | null, panelId: string, slug: string): { panel: Panel; server: Server } | null => {
   const entry = l?.find((p) => p.panel.id === panelId);
   const server = entry?.servers.find((s) => s.slug === slug);
@@ -72,6 +81,63 @@ export function packBehind(i: Instance | null, s: Server): string | null {
   if (!mine || !s.modpack?.version || mine.version === s.modpack.version) return null;
   const name = (v: { version: string | null; version_name: string | null }) => v.version_name ?? v.version;
   return `Your instance has pack version ${name(mine)}, and the server runs ${name(s.modpack)}. Join installs the server's version first: the pack's files are replaced, your own mods stay, and your worlds are copied before anything changes.`;
+}
+
+// What the server runs that the instance does not, as words for a sentence. Only what the server list
+// carries is compared, and a value either side does not know is never a difference.
+export function needsUpdate(i: Instance | null, s: Server): string | null {
+  if (i?.source.kind !== "server") return null;
+  const mine = i.source.pack;
+  // The game and loader version follow the pack, so comparing them too could only raise a false alarm.
+  if (mine) return s.modpack?.version && s.modpack.version !== mine.version ? `pack version ${s.modpack.version_name ?? s.modpack.version}` : null;
+  if (s.game_version && s.game_version !== i.minecraft) return `Minecraft ${s.game_version}`;
+  if (s.loader?.version && i.loader?.version && s.loader.version !== i.loader.version) return `${loaderName(s.loader.name)} ${s.loader.version}`;
+  return null;
+}
+
+export const syncLabel = (i: Instance | null, s: Server): "Create instance" | "Update instance" | null =>
+  !i ? "Create instance" : needsUpdate(i, s) ? "Update instance" : null;
+
+// Which updates the player has not heard of yet, and what to remember having told. A server that is
+// not in `seen` (its panel did not answer) keeps what was told; one that is right again is forgotten.
+export function tell(
+  told: Record<string, string>,
+  seen: Array<{ key: string; name: string; runs: string | null }>,
+): { notes: Array<{ title: string; body: string }>; told: Record<string, string> } {
+  const next = { ...told };
+  const notes = [];
+  for (const { key, name, runs } of seen) {
+    if (!runs) delete next[key];
+    else if (next[key] !== runs) {
+      next[key] = runs;
+      notes.push({ title: `${name} has an update`, body: `The server now runs ${runs}. Update the instance on its page, or join.` });
+    }
+  }
+  return { notes, told: next };
+}
+
+const TOLD = "told-updates";
+
+// Never fails: a notification that cannot be sent must not break the refresh it follows.
+async function tellUpdates(l: PanelServers[]): Promise<void> {
+  try {
+    const mine = (await instances()).instances;
+    const seen = l
+      .filter((p) => !p.error)
+      .flatMap((p) => p.servers.map((s) => ({ key: serverKey(p.panel.id, s.slug), name: s.name, runs: needsUpdate(instanceFor(mine, p.panel.id, s.slug), s) })));
+    let told: Record<string, string> = {};
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(TOLD) ?? "{}");
+      if (saved && typeof saved === "object" && !Array.isArray(saved)) told = saved as Record<string, string>;
+    } catch {
+      // Unreadable: as if nothing was told yet.
+    }
+    const result = tell(told, seen);
+    localStorage.setItem(TOLD, JSON.stringify(result.told));
+    for (const n of result.notes) await notify(n.title, n.body);
+  } catch {
+    // The next refresh tries again.
+  }
 }
 
 export function playersLine(s: Server): string | null {

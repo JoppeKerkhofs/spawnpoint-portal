@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-10
+
+### Added
+
+- A notification on your desktop when a server you have an instance for moves to another pack, Minecraft or mod loader version. It comes once per change, while Portal is open, also when its window is minimized.
+- A server's page has a button to create its instance, or to update it when the server has moved on, without starting the game.
+
+### Changed
+
+- The list of servers keeps refreshing while Portal's window is minimized.
+
 ## [0.5.4] - 2026-12-07
 
 ### Fixed
@@ -143,7 +154,8 @@ First release, for Windows.
 - A standard look, light or dark, and a blocky one, chosen on the Account page.
 - An installer, and a check for newer versions that never installs by itself.
 
-[Unreleased]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.4...HEAD
+[Unreleased]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.5...HEAD
+[0.5.5]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.1...v0.5.2
