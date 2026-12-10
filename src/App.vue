@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, watch } from "vue";
-import { onGameExited, settingsGet } from "./api";
+import { onGameExited, onOpenServer, settingsGet } from "./api";
 import Sidebar from "./components/Sidebar.vue";
 import StatusBar from "./components/StatusBar.vue";
 import TitleBar from "./components/TitleBar.vue";
@@ -13,12 +13,13 @@ import ServersView from "./views/ServersView.vue";
 import SkinsView from "./views/SkinsView.vue";
 import { pollServers } from "./logic/servers";
 import { checkForUpdate } from "./logic/update";
-import { gameExited, loadPlaying, openInstanceId, playerName, view } from "./logic/operation";
+import { gameExited, loadPlaying, openInstanceId, openServer, playerName, view } from "./logic/operation";
 
 // Moves focus to the new view's h1 so a screen reader hears where it is.
 watch([view, openInstanceId], () => nextTick(() => document.querySelector<HTMLElement>(".main h1")?.focus()));
 
 let unlisten: (() => void) | undefined;
+let unlistenOpen: (() => void) | undefined;
 const stopPolling = pollServers();
 onMounted(async () => {
   settingsGet().then(
@@ -30,11 +31,14 @@ onMounted(async () => {
   } catch {
     // A game that exits then stays "Playing" until the window reloads.
   }
+  // A click on a notification of an update opens the server it was about.
+  unlistenOpen = await onOpenServer(openServer).catch(() => undefined);
   loadPlaying();
   checkForUpdate(false);
 });
 onUnmounted(() => {
   unlisten?.();
+  unlistenOpen?.();
   stopPolling();
 });
 </script>

@@ -103,14 +103,14 @@ export const syncLabel = (i: Instance | null, s: Server): "Create instance" | "U
 export function tell(
   told: Record<string, string>,
   seen: Array<{ key: string; name: string; runs: string | null }>,
-): { notes: Array<{ title: string; body: string }>; told: Record<string, string> } {
+): { notes: Array<{ key: string; title: string; body: string }>; told: Record<string, string> } {
   const next = { ...told };
   const notes = [];
   for (const { key, name, runs } of seen) {
     if (!runs) delete next[key];
     else if (next[key] !== runs) {
       next[key] = runs;
-      notes.push({ title: `${name} has an update`, body: `The server now runs ${runs}. Update the instance on its page, or join.` });
+      notes.push({ key, title: `${name} has an update`, body: `The server now runs ${runs}. Update the instance on its page, or join.` });
     }
   }
   return { notes, told: next };
@@ -134,7 +134,8 @@ async function tellUpdates(l: PanelServers[]): Promise<void> {
     }
     const result = tell(told, seen);
     localStorage.setItem(TOLD, JSON.stringify(result.told));
-    for (const n of result.notes) await notify(n.title, n.body);
+    // A key is a panel's id, which has no slash, then the server's slug.
+    for (const n of result.notes) await notify(n.title, n.body, [n.key.slice(0, n.key.indexOf("/")), n.key.slice(n.key.indexOf("/") + 1)]);
   } catch {
     // The next refresh tries again.
   }

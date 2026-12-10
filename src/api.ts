@@ -150,7 +150,9 @@ export interface PackVersion {
 
 // Where a pack is installed from without a server; CurseForge is asked through a linked panel.
 export type Catalogue = "modrinth" | "ftb" | "curseforge";
-export const packsSearch = (catalogue: Catalogue, query: string, offset: number) => invoke<ModSearch>("packs_search", { catalogue, query, offset });
+export type PackSort = "relevance" | "downloads" | "newest" | "updated";
+export const packsSearch = (catalogue: Catalogue, query: string, sort: PackSort, offset: number) =>
+  invoke<ModSearch>("packs_search", { catalogue, query, sort, offset });
 // An instance made by the command line has no project: its version finds it.
 export const packVersions = (catalogue: Catalogue, project: string, version: string) => invoke<PackVersion[]>("pack_versions", { catalogue, project, version });
 export const packInstall = (catalogue: Catalogue, name: string, project: string, version: string, versionName: string | null, picture: string | null) =>
@@ -173,7 +175,10 @@ export interface Joined {
 export const join = (panelId: string, slug: string) => invoke<Joined>("join", { panelId, slug });
 // What a join installs, without starting the game.
 export const sync = (panelId: string, slug: string) => invoke<Instance>("sync", { panelId, slug });
-export const notify = (title: string, body: string) => invoke<void>("notify", { title, body });
+// `server` is the panel's id and the server's slug a click on the notification opens.
+export const notify = (title: string, body: string, server: [string, string] | null) => invoke<void>("notify", { title, body, server });
+export const onOpenServer = (cb: (panel: string, slug: string) => void): Promise<UnlistenFn> =>
+  listen<[string, string]>("open-server", (e) => cb(e.payload[0], e.payload[1]));
 export interface Defaults {
   memory_choices_mb: number[];
   default_memory_mb: number;

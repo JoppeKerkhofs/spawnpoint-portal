@@ -172,8 +172,11 @@ pub async fn resolve_pack(client: &reqwest::Client, paths: &Paths, pack: &PackRe
     .await
 }
 
-pub async fn search(paths: &Paths, query: &str) -> Result<Found> {
-    let packs = any_panel(paths, |linked| async move { panel::curseforge_search(&linked, query).await }).await?;
+// A page is twenty packs; a panel before 1.9.15 knows no order or pages and answers its first packs again.
+pub async fn search(paths: &Paths, query: &str, sort: &str, offset: usize) -> Result<Found> {
+    crate::mods::check_sort(sort)?;
+    let packs = any_panel(paths, |linked| async move { panel::curseforge_search(&linked, query, sort, offset).await }).await?;
+    let more = packs.len() >= 20;
     let hits = packs
         .into_iter()
         .map(|p| Hit {
@@ -186,7 +189,7 @@ pub async fn search(paths: &Paths, query: &str) -> Result<Found> {
             author: String::new(),
         })
         .collect();
-    Ok(Found { hits, more: false })
+    Ok(Found { hits, more })
 }
 
 pub async fn versions(paths: &Paths, pack: &str) -> Result<Vec<PackVersion>> {
