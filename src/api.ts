@@ -171,6 +171,9 @@ export interface Joined {
 }
 
 export const join = (panelId: string, slug: string) => invoke<Joined>("join", { panelId, slug });
+// What a join installs, without starting the game.
+export const sync = (panelId: string, slug: string) => invoke<Instance>("sync", { panelId, slug });
+export const notify = (title: string, body: string) => invoke<void>("notify", { title, body });
 export interface Defaults {
   memory_choices_mb: number[];
   default_memory_mb: number;

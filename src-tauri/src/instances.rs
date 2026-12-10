@@ -1,4 +1,4 @@
-use crate::state::{AppState, CmdResult, CommandError, Running, claim, end_all_runs, end_run, forward_progress, list_running, refuse_if_running, shown};
+use crate::state::{AppState, Claim, CmdResult, CommandError, Running, claim, end_all_runs, end_run, forward_progress, list_running, refuse_if_running, shown};
 use portal_core::download::numbered;
 use portal_core::instance::{self, Instance, Kind, Listing, ModFile, PackRef};
 use portal_core::pack::{self, curseforge, ftb, modrinth};
@@ -406,11 +406,10 @@ pub struct Joined {
     pub joined: bool,
 }
 
-#[tauri::command]
-pub async fn join(app: AppHandle, state: State<'_, AppState>, panel_id: String, slug: String) -> CmdResult<Joined> {
-    let _claim = claim(&state.busy, &format!("join:{panel_id}/{slug}"))?;
-    let existing = core_join::find_instance(&state.paths, &panel_id, &slug)?;
-    let _instance_claim = match &existing {
+// What a join and a sync both hold: the server, and its instance when there is one, which must not be running.
+fn claim_server<'a>(state: &'a AppState, panel_id: &str, slug: &str) -> CmdResult<(Claim<'a>, Option<Claim<'a>>, panel::Panel)> {
+    let server = claim(&state.busy, &format!("join:{panel_id}/{slug}"))?;
+    let instance = match core_join::find_instance(&state.paths, panel_id, slug)? {
         Some(i) => {
             let held = claim(&state.busy, &i.id)?;
             refuse_if_running(&state.running, &i.id)?;
@@ -422,6 +421,26 @@ pub async fn join(app: AppHandle, state: State<'_, AppState>, panel_id: String, 
         .into_iter()
         .find(|p| p.id == panel_id)
         .ok_or_else(|| Error::Other(format!("no linked panel {panel_id}")))?;
+    Ok((server, instance, linked))
+}
+
+// Everything a join does before the game starts, and no further: needs no Minecraft account.
+#[tauri::command]
+pub async fn sync(app: AppHandle, state: State<'_, AppState>, panel_id: String, slug: String) -> CmdResult<Instance> {
+    let (_claim, _instance_claim, linked) = claim_server(&state, &panel_id, &slug)?;
+    let (instance, _, _) = core_join::sync(&state.client, &state.paths, &linked, &slug, &forwarder(&app)).await?;
+    Ok(instance)
+}
+
+#[tauri::command]
+pub fn notify(app: AppHandle, title: String, body: String) -> CmdResult<()> {
+    use tauri_plugin_notification::NotificationExt;
+    app.notification().builder().title(title).body(body).show().map_err(|e| CommandError { kind: "other".into(), message: e.to_string() })
+}
+
+#[tauri::command]
+pub async fn join(app: AppHandle, state: State<'_, AppState>, panel_id: String, slug: String) -> CmdResult<Joined> {
+    let (_claim, _instance_claim, linked) = claim_server(&state, &panel_id, &slug)?;
     let profile = auth::current_profile(&state.paths).await?;
     let (child, instance, _, joined) = core_join::join(&state.client, &state.paths, &linked, &slug, profile, &forwarder(&app)).await?;
     watch(app, state.paths.clone(), instance.id.clone(), child);
