@@ -245,11 +245,12 @@ pub async fn mods_update_all(app: AppHandle, state: State<'_, AppState>, id: Str
 
 // The catalogues a pack is installed from without a server. CurseForge is asked through a linked panel.
 #[tauri::command]
-pub async fn packs_search(state: State<'_, AppState>, catalogue: String, query: String, offset: usize) -> CmdResult<mods::Found> {
+pub async fn packs_search(state: State<'_, AppState>, catalogue: String, query: String, sort: String, offset: usize) -> CmdResult<mods::Found> {
     Ok(match catalogue.as_str() {
-        "modrinth" => modrinth::search(&state.client, mods::API, &query, offset).await?,
+        "modrinth" => modrinth::search(&state.client, mods::API, &query, &sort, offset).await?,
+        // FTB's catalogue has neither an order nor pages.
         "ftb" => ftb::search(&state.client, ftb::API, &query).await?,
-        "curseforge" => curseforge::search(&state.paths, &query).await?,
+        "curseforge" => curseforge::search(&state.paths, &query, &sort, offset).await?,
         other => return Err(Error::Other(format!("unknown pack catalogue: {other}")).into()),
     })
 }
@@ -432,10 +433,34 @@ pub async fn sync(app: AppHandle, state: State<'_, AppState>, panel_id: String, 
     Ok(instance)
 }
 
+// `server` is what a click on the notification opens: a panel's id and a server's slug.
 #[tauri::command]
-pub fn notify(app: AppHandle, title: String, body: String) -> CmdResult<()> {
+pub fn notify(app: AppHandle, title: String, body: String, server: Option<(String, String)>) -> CmdResult<()> {
     use tauri_plugin_notification::NotificationExt;
-    app.notification().builder().title(title).body(body).show().map_err(|e| CommandError { kind: "other".into(), message: e.to_string() })
+    let mut note = app.notification().builder().title(title).body(body);
+    if let Some((panel, slug)) = server {
+        note = note.extra("panel", panel).extra("slug", slug);
+    }
+    note.show().map_err(|e| CommandError { kind: "other".into(), message: e.to_string() })
+}
+
+// A click on a notification brings the window forward and tells it which server the notification was about.
+pub fn open_from_notifications(app: &AppHandle) {
+    use tauri_plugin_notification::NotificationExt;
+    let handle = app.clone();
+    let _ = app.notification().on_action(move |action| {
+        // While a game runs the window may be hidden behind its tray icon.
+        show_window(&handle);
+        if let Some(window) = handle.get_webview_window("main") {
+            let _ = window.show();
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+        let extra = action.notification().map(|n| n.extra().clone()).unwrap_or_default();
+        if let (Some(panel), Some(slug)) = (extra.get("panel").and_then(|v| v.as_str()), extra.get("slug").and_then(|v| v.as_str())) {
+            let _ = handle.emit("open-server", (panel, slug));
+        }
+    });
 }
 
 #[tauri::command]

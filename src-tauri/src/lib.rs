@@ -95,6 +95,7 @@ pub fn run() {
                 sign_in: Mutex::new(None),
             });
             instances::refresh_presence(app.handle());
+            instances::open_from_notifications(app.handle());
             // The page shows the window once it is drawn. Should the page never get that far, show it anyway.
             let window = app.get_webview_window("main");
             std::thread::spawn(move || {

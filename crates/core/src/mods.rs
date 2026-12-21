@@ -172,21 +172,31 @@ pub async fn search_of(client: &Client, api: &str, instance: &Instance, kind: Ki
         Kind::Shader => Some("shader"),
     } {
         let facets = json!([[format!("project_type:{what}")], [format!("versions:{}", instance.minecraft)]]);
-        return search_facets(client, api, facets, query, offset).await;
+        return search_facets(client, api, facets, query, "relevance", offset).await;
     }
     if instance.is_horizon() {
         return horizon::search(client, horizon::INDEX, instance, query, offset).await;
     }
     let loader = loader_of(instance)?.kind.as_str();
     let facets = json!([["project_type:mod"], [format!("categories:{loader}")], [format!("versions:{}", instance.minecraft)], ["client_side:required", "client_side:optional"]]);
-    search_facets(client, api, facets, query, offset).await
+    search_facets(client, api, facets, query, "relevance", offset).await
 }
 
-pub(crate) async fn search_facets(client: &Client, api: &str, facets: Value, query: &str, offset: usize) -> Result<Found> {
+// How a catalogue's packs can be ordered; a panel takes the same names for CurseForge.
+pub const SORTS: [&str; 4] = ["relevance", "downloads", "newest", "updated"];
+
+pub fn check_sort(sort: &str) -> Result<()> {
+    if SORTS.contains(&sort) { Ok(()) } else { Err(Error::Other(format!("unknown order: {sort}"))) }
+}
+
+pub(crate) async fn search_facets(client: &Client, api: &str, facets: Value, query: &str, sort: &str, offset: usize) -> Result<Found> {
+    check_sort(sort)?;
+    // Without a search every project is as relevant as the next.
+    let index = if sort == "relevance" && query.is_empty() { "downloads" } else { sort };
     let params = [
         ("query", query.to_string()),
         ("facets", facets.to_string()),
-        ("index", (if query.is_empty() { "downloads" } else { "relevance" }).into()),
+        ("index", index.into()),
         ("offset", offset.to_string()),
         ("limit", "20".into()),
     ];
