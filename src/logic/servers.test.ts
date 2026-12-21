@@ -148,7 +148,7 @@ test("the button that prepares an instance without playing", () => {
 test("an update is told once, and again when it changes", () => {
   const seen = (runs: string | null) => [{ key: "p/s", name: "Homestead", runs }];
   const first = tell({}, seen("pack version 1.3.8"));
-  expect(first.notes).toEqual([{ title: "Homestead has an update", body: "The server now runs pack version 1.3.8. Update the instance on its page, or join." }]);
+  expect(first.notes).toEqual([{ key: "p/s", title: "Homestead has an update", body: "The server now runs pack version 1.3.8. Update the instance on its page, or join." }]);
   expect(first.told).toEqual({ "p/s": "pack version 1.3.8" });
   expect(tell(first.told, seen("pack version 1.3.8")).notes).toEqual([]);
   expect(tell(first.told, seen("pack version 1.3.9")).notes).toHaveLength(1);

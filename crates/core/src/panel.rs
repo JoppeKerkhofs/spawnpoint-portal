@@ -527,8 +527,8 @@ struct CatalogueVersions {
     versions: Vec<CatalogueVersion>,
 }
 
-pub async fn curseforge_search(panel: &Panel, query: &str) -> Result<Vec<CataloguePack>> {
-    let resp = call(panel, Method::GET, &format!("/curseforge/packs?q={}", encode(query)), None).await?;
+pub async fn curseforge_search(panel: &Panel, query: &str, sort: &str, offset: usize) -> Result<Vec<CataloguePack>> {
+    let resp = call(panel, Method::GET, &format!("/curseforge/packs?q={}&sort={}&offset={offset}", encode(query), encode(sort)), None).await?;
     Ok(data::<CataloguePacks>(catalogue_answer(panel, resp, true)?).await?.packs)
 }
 
@@ -913,8 +913,8 @@ mod tests {
         let packs = br#"{"packs":[{"project":"atm-10","name":"ATM10","description":"Many","icon":null,"downloads":5}]}"#;
         let (url, _, heads) = serve_full(200, packs.to_vec(), String::new()).await;
         let l = link(&url, "tok-1");
-        assert_eq!(curseforge_search(&l.panel, "all the mods").await.unwrap()[0].project, "atm-10");
-        assert!(heads.lock().unwrap()[0].starts_with("GET /api/v1/curseforge/packs?q=all%20the%20mods "));
+        assert_eq!(curseforge_search(&l.panel, "all the mods", "newest", 20).await.unwrap()[0].project, "atm-10");
+        assert!(heads.lock().unwrap()[0].starts_with("GET /api/v1/curseforge/packs?q=all%20the%20mods&sort=newest&offset=20 "));
         let (url, _, heads) = serve_full(200, br#"{"versions":[{"id":"7002","name":"4.2"}]}"#.to_vec(), String::new()).await;
         let l = link(&url, "tok-1");
         assert_eq!(curseforge_versions(&l.panel, "atm-10").await.unwrap()[0].id, "7002");
@@ -926,7 +926,7 @@ mod tests {
         assert!(from("7002&x=1").paths().is_err() && from("").paths().is_err());
         let (url, _) = serve(404, b"").await;
         let l = link(&url, "tok-1");
-        assert!(curseforge_search(&l.panel, "x").await.unwrap_err().to_string().contains("older than version 1.9.12"));
+        assert!(curseforge_search(&l.panel, "x", "relevance", 0).await.unwrap_err().to_string().contains("older than version 1.9.12"));
     }
 
     #[tokio::test]
