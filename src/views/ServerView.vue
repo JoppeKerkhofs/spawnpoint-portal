@@ -29,6 +29,8 @@ import {
   playersLine,
   serverKey,
   serverSummaryLine,
+  syncLabel,
+  syncServer,
 } from "../logic/servers";
 import { serverPill, serverTexture } from "../logic/visuals";
 
@@ -50,6 +52,12 @@ async function findInstance() {
   } catch {
     instance.value = null;
   }
+}
+
+const sync = computed(() => found.value && syncLabel(instance.value, found.value.server));
+
+async function doSync() {
+  if (found.value && (await syncServer(found.value.panel, found.value.server))) await findInstance();
 }
 
 async function doJoin() {
@@ -83,6 +91,7 @@ onMounted(() => {
         Map
       </AppButton>
       <AppButton v-if="instanceId" variant="secondary" @click="openInstance(instanceId)">Open instance</AppButton>
+      <AppButton v-if="found && sync" variant="secondary" :disabled="op.phase === 'preparing' || op.phase === 'starting'" title="Installs what the server needs, without starting the game" @click="doSync">{{ sync }}</AppButton>
       <AppButton v-if="found && join" variant="primary" :disabled="join.disabled" :aria-label="join.aria" @click="doJoin">{{ join.label }}</AppButton>
     </template>
   </ViewHead>

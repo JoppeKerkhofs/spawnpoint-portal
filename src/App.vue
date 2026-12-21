@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, watch } from "vue";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { onGameExited, settingsGet } from "./api";
 import Sidebar from "./components/Sidebar.vue";
 import StatusBar from "./components/StatusBar.vue";
@@ -20,7 +19,7 @@ import { gameExited, loadPlaying, openInstanceId, playerName, view } from "./log
 watch([view, openInstanceId], () => nextTick(() => document.querySelector<HTMLElement>(".main h1")?.focus()));
 
 let unlisten: (() => void) | undefined;
-const stopPolling = pollServers(() => getCurrentWindow().isMinimized());
+const stopPolling = pollServers();
 onMounted(async () => {
   settingsGet().then(
     (s) => (playerName.value = s.account_name ?? ""),

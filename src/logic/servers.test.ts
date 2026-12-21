@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { PanelServers, Players, Server } from "../api";
 import type { Playing } from "./operation";
-import { detailRows, findServer, instanceFor, packBehind, joinButton, joinNote, mayPoll, playersLine, playersText, runsText, serverSummaryLine, serversState, serversSummary } from "./servers";
+import { detailRows, findServer, instanceFor, packBehind, joinButton, joinNote, mayPoll, needsUpdate, playersLine, playersText, runsText, serverSummaryLine, serversState, serversSummary, syncLabel, tell } from "./servers";
 import { minecraftText } from "./format";
 
 const srv = (extra: Partial<Server> = {}): Server => ({
@@ -111,11 +111,48 @@ test("summary line and details rows", () => {
 });
 
 test("a refresh nobody asked for waits for a game, a join, a hidden window and the floor", () => {
-  expect(mayPoll(0, false, false, false, 0, 0)).toBe(true);
-  expect(mayPoll(1, false, false, false, 0, 0)).toBe(false);
-  expect(mayPoll(0, true, false, false, 0, 0)).toBe(false);
-  expect(mayPoll(0, false, true, false, 0, 0)).toBe(false);
-  expect(mayPoll(0, false, false, true, 0, 0)).toBe(false);
-  expect(mayPoll(0, false, false, false, 29_000, 30_000)).toBe(false);
-  expect(mayPoll(0, false, false, false, 30_000, 30_000)).toBe(true);
+  expect(mayPoll(0, false, 0, 0)).toBe(true);
+  expect(mayPoll(1, false, 0, 0)).toBe(false);
+  expect(mayPoll(0, true, 0, 0)).toBe(false);
+  expect(mayPoll(0, false, 29_000, 30_000)).toBe(false);
+  expect(mayPoll(0, false, 30_000, 30_000)).toBe(true);
+});
+
+const mine = (extra: object = {}, pack: object | null = null) =>
+  ({ id: "i", minecraft: "26.3", loader: null, source: { kind: "server", panel: "p", server: "s", pack }, ...extra }) as never;
+const packed = (version: string | null) => srv({ game_version: "26.4", modpack: { catalogue: "modrinth", project: "x", version, version_name: version && "1.3.8" } });
+const onPack = mine({}, { catalogue: "modrinth", project: "x", version: "OLD", version_name: "1.3.7" });
+
+test("what a server runs that its instance does not", () => {
+  expect(needsUpdate(onPack, packed("NEW"))).toBe("pack version 1.3.8");
+  expect(needsUpdate(onPack, packed("OLD"))).toBeNull();
+  expect(needsUpdate(onPack, packed(null))).toBeNull();
+  expect(needsUpdate(onPack, srv({ game_version: "26.4" }))).toBeNull();
+  expect(needsUpdate(mine(), srv({ game_version: "26.4" }))).toBe("Minecraft 26.4");
+  expect(needsUpdate(mine(), srv({ game_version: null }))).toBeNull();
+  const fabric = (version: string | null) => ({ loader: { kind: "fabric", name: "fabric", version } });
+  expect(needsUpdate(mine(fabric("0.20.0")), srv(fabric("0.20.1")))).toBe("Fabric 0.20.1");
+  expect(needsUpdate(mine(fabric("0.20.1")), srv(fabric("0.20.1")))).toBeNull();
+  expect(needsUpdate(mine(fabric(null)), srv(fabric("0.20.1")))).toBeNull();
+  expect(needsUpdate(mine(fabric("0.20.0")), srv(fabric(null)))).toBeNull();
+  expect(needsUpdate(null, srv({ game_version: "26.4" }))).toBeNull();
+  expect(needsUpdate({ id: "i", minecraft: "1.0", loader: null, source: { kind: "manual" } } as never, srv())).toBeNull();
+});
+
+test("the button that prepares an instance without playing", () => {
+  expect(syncLabel(null, srv())).toBe("Create instance");
+  expect(syncLabel(onPack, packed("NEW"))).toBe("Update instance");
+  expect(syncLabel(mine(), srv())).toBeNull();
+});
+
+test("an update is told once, and again when it changes", () => {
+  const seen = (runs: string | null) => [{ key: "p/s", name: "Homestead", runs }];
+  const first = tell({}, seen("pack version 1.3.8"));
+  expect(first.notes).toEqual([{ title: "Homestead has an update", body: "The server now runs pack version 1.3.8. Update the instance on its page, or join." }]);
+  expect(first.told).toEqual({ "p/s": "pack version 1.3.8" });
+  expect(tell(first.told, seen("pack version 1.3.8")).notes).toEqual([]);
+  expect(tell(first.told, seen("pack version 1.3.9")).notes).toHaveLength(1);
+  expect(tell(first.told, seen(null)).told).toEqual({});
+  // A panel that did not answer this time: what was told about its servers stays told.
+  expect(tell(first.told, [])).toEqual({ notes: [], told: first.told });
 });
