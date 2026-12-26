@@ -310,6 +310,12 @@ pub struct PackFile {
     pub name: String,
     pub url: Option<String>,
     pub page: Option<String>,
+    // A panel before 1.9.18 does not send it.
+    #[serde(default)]
+    pub sha1: Option<String>,
+    // What a zip is, "resourcepack" or "shader"; a panel before 1.9.19 does not send it.
+    #[serde(default)]
+    pub kind: Option<String>,
 }
 
 pub fn missing_abilities(abilities: &[String]) -> Vec<&'static str> {

@@ -4,7 +4,7 @@ use std::path::Path;
 use serde::Deserialize;
 
 use super::PackInstall;
-use crate::download::{Download, blocking, fetch};
+use crate::download::{Download, Hash, blocking, fetch};
 use crate::loader::{Loader, LoaderKind};
 use crate::instance::PackRef;
 use crate::mods::{Found, Hit};
@@ -89,23 +89,21 @@ pub(crate) fn wanted(manifest: &Manifest, files: &[PackFile], archive: &Path) ->
             return Err(Error::Other(format!("{:?} is not a plain file name", f.name)));
         }
         let lower = f.name.to_ascii_lowercase();
-        // ponytail: by extension; ask the panel for the class when a shader pack lands in the wrong folder
+        // A panel before 1.9.19 does not say what a zip is: there it counts as a resource pack.
         let folder = if lower.ends_with(".jar") {
             "mods"
         } else if lower.ends_with(".zip") {
-            "resourcepacks"
+            if f.kind.as_deref() == Some("shader") { "shaderpacks" } else { "resourcepacks" }
         } else {
             return Err(Error::Other(format!("do not know where to put {}", f.name)));
         };
+        let hash = f.sha1.clone().filter(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit())).map(Hash::Sha1);
         let from = match &f.url {
             Some(url) if url.starts_with("https://") => Origin::Url(url.clone()),
             Some(_) => return Err(Error::Other(format!("the panel lists a download that is not https: {}", f.name))),
-            None => {
-                let page = f.page.clone().filter(|p| p.starts_with("https://")).unwrap_or_default();
-                Origin::Manual { name: f.name.clone(), page }
-            }
+            None => Origin::Manual { name: f.name.clone(), page: download_page(f.project, f.file) },
         };
-        out.push(Wanted { path: format!("{folder}/{}", f.name), from, hash: None, size: None, force: false });
+        out.push(Wanted { path: format!("{folder}/{}", f.name), from, hash, size: None, force: false });
     }
     let mut zip = zip::ZipArchive::new(std::fs::File::open(archive)?)?;
     for i in 0..zip.len() {
@@ -122,6 +120,11 @@ pub(crate) fn wanted(manifest: &Manifest, files: &[PackFile], archive: &Path) ->
         out.push(Wanted { path, from: Origin::Bytes(bytes), hash: None, size, force: false });
     }
     Ok(PackInstall { minecraft: manifest.minecraft.clone(), loader: manifest.loader.clone(), files: out, name: manifest.name.clone(), version_name: manifest.version.clone() })
+}
+
+// What the Download button on CurseForge's own site opens: the file itself, in the player's browser.
+pub fn download_page(project: impl std::fmt::Display, file: impl std::fmt::Display) -> String {
+    format!("https://www.curseforge.com/api/v1/mods/{project}/files/{file}/download")
 }
 
 pub async fn resolve(client: &reqwest::Client, paths: &Paths, panel: &Panel, source: &PackSource<'_>) -> Result<PackInstall> {
@@ -238,7 +241,7 @@ mod tests {
     }
 
     fn pf(name: &str, url: Option<&str>, page: Option<&str>) -> PackFile {
-        PackFile { project: 1, file: 2, name: name.into(), url: url.map(Into::into), page: page.map(Into::into) }
+        PackFile { project: 1, file: 2, name: name.into(), url: url.map(Into::into), page: page.map(Into::into), sha1: Some("AB".repeat(20)), kind: None }
     }
 
     fn archive(entries: &[(&str, &str)]) -> (crate::download::testing::Tmp, std::path::PathBuf) {
@@ -258,16 +261,20 @@ mod tests {
     fn files_and_overrides() {
         let m = parse_manifest(include_str!("../../tests/fixtures/curseforge-manifest.json")).unwrap();
         let (_dir, path) = archive(&[("manifest.json", "{}"), ("overrides/config/x.toml", "x"), ("other/y.txt", "y")]);
-        let page = "https://www.curseforge.com/minecraft/mc-mods/b";
-        let files = [pf("a.jar", Some("https://cdn/a.jar"), None), pf("b.jar", None, Some(page)), pf("pack.zip", Some("https://cdn/pack.zip"), None)];
+        let page = "https://www.curseforge.com/api/v1/mods/1/files/2/download";
+        let shader = PackFile { kind: Some("shader".into()), sha1: Some("not a fingerprint".into()), ..pf("glow.zip", Some("https://cdn/glow.zip"), None) };
+        let files = [shader, pf("a.jar", Some("https://cdn/a.jar"), None), pf("b.jar", None, Some("https://www.curseforge.com/minecraft/mc-mods/b")), pf("pack.zip", Some("https://cdn/pack.zip"), None)];
         let p = wanted(&m, &files, &path).unwrap();
         assert_eq!((p.minecraft.as_str(), p.loader.clone().unwrap().kind), ("1.20.1", LoaderKind::Forge));
         let get = |path: &str| p.files.iter().find(|f| f.path == path).unwrap_or_else(|| panic!("{path}"));
         assert!(matches!(&get("mods/a.jar").from, Origin::Url(u) if u == "https://cdn/a.jar"));
         assert!(matches!(&get("mods/b.jar").from, Origin::Manual { name, page: pg } if name == "b.jar" && pg == page));
+        assert!(matches!(&get("mods/b.jar").hash, Some(Hash::Sha1(h)) if *h == "AB".repeat(20)));
+        assert!(matches!(&get("mods/a.jar").hash, Some(Hash::Sha1(_))));
+        assert!(get("shaderpacks/glow.zip").hash.is_none());
         assert!(matches!(&get("resourcepacks/pack.zip").from, Origin::Url(_)));
         assert!(matches!(&get("config/x.toml").from, Origin::Bytes(b) if b == b"x"));
-        assert_eq!(p.files.len(), 4);
+        assert_eq!(p.files.len(), 5);
     }
 
     #[test]
@@ -277,7 +284,5 @@ mod tests {
         for bad in [pf("a/b.jar", None, None), pf(r"..\a.jar", None, None), pf("a.jar", Some("http://cdn/a.jar"), None), pf("a.txt", None, None)] {
             assert!(wanted(&m, &[bad], &path).is_err());
         }
-        let p = wanted(&m, &[pf("a.jar", None, Some("javascript:x"))], &path).unwrap();
-        assert!(matches!(&p.files[0].from, Origin::Manual { page, .. } if page.is_empty()));
     }
 }

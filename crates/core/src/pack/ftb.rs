@@ -45,6 +45,8 @@ struct File {
 #[derive(Deserialize)]
 struct Curseforge {
     project: String,
+    #[serde(default)]
+    file: String,
 }
 
 fn file_path(path: &str, name: &str) -> String {
@@ -69,7 +71,7 @@ pub fn parse(json: &str) -> Result<PackInstall> {
     let mut files = Vec::new();
     for f in v.files.into_iter().filter(|f| !f.serveronly) {
         let from = if f.url.is_empty() {
-            let page = f.curseforge.filter(|c| check_id(&c.project).is_ok()).map(|c| format!("https://www.curseforge.com/projects/{}", c.project));
+            let page = f.curseforge.filter(|c| check_id(&c.project).is_ok() && check_id(&c.file).is_ok()).map(|c| super::curseforge::download_page(c.project, c.file));
             Origin::Manual { name: f.name.clone(), page: page.unwrap_or_default() }
         } else {
             Origin::Url(https_url(&f.url, &f.name)?)
@@ -229,7 +231,7 @@ mod tests {
             Origin::Manual { name, page } => Some((name.as_str(), page.as_str())),
             _ => None,
         });
-        assert_eq!(manual, Some(("Manual-Mod-1.0.jar", "https://www.curseforge.com/projects/609977")));
+        assert_eq!(manual, Some(("Manual-Mod-1.0.jar", "https://www.curseforge.com/api/v1/mods/609977/files/5637783/download")));
         assert!(p.files.iter().all(|f| matches!(f.hash, Some(Hash::Sha1(_)))));
     }
 

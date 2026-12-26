@@ -4,6 +4,7 @@ import {
   defaults,
   instanceAddMod,
   instanceCheckManual,
+  instanceDropOwn,
   instanceCopySettings,
   instanceDelete,
   instanceDuplicate,
@@ -62,6 +63,8 @@ import {
   deleteBody,
   browseNote,
   filterMods,
+  handFolder,
+  handFolders,
   handHeading,
   installedSentence,
   instancePack,
@@ -72,6 +75,7 @@ import {
   modsText,
   noModsText,
   orderMods,
+  skippedHeading,
   skippedName,
   modIcon,
   modPage,
@@ -102,6 +106,8 @@ const filter = ref<ModFilter>("all");
 const query = ref("");
 const removing = ref<ModFile | null>(null);
 const deleting = ref(false);
+// The file of the player's own that is to make way for the pack's.
+const dropping = ref<string | null>(null);
 const browsing = ref(false);
 const pictureInput = ref<HTMLInputElement | null>(null);
 const browseButton = ref<InstanceType<typeof AppButton> | null>(null);
@@ -220,6 +226,26 @@ const closeMoreOutside = (e: Event) => !more.value?.contains(e.target as Node) &
 const copying = ref(false);
 const version = ref("");
 const loader = ref("none");
+// Dismissed until a sync leaves a file alone that was not in the list then.
+const skippedKey = `skipped-seen:${id}`;
+const skippedSeen = ref<string[]>([]);
+try {
+  const saved: unknown = JSON.parse(localStorage.getItem(skippedKey) ?? "[]");
+  if (Array.isArray(saved)) skippedSeen.value = saved;
+} catch {
+  // An unreadable note of what was seen shows the list again.
+}
+const skippedNew = computed(() => (instance.value?.skipped ?? []).some((p) => !skippedSeen.value.includes(p)));
+function dismissSkipped() {
+  skippedSeen.value = instance.value?.skipped ?? [];
+  localStorage.setItem(skippedKey, JSON.stringify(skippedSeen.value));
+}
+
+const handPages = computed(() => (instance.value?.manual ?? []).map((f) => f.page).filter(isHttps));
+async function openHandPages() {
+  for (const page of handPages.value) await openPage(page);
+}
+
 const loaderVersion = ref("");
 const versionsReady = ref(false);
 // Only an instance the player made: a sync decides the version of a server's or a pack's.
@@ -350,6 +376,12 @@ async function confirmRemove() {
   await refresh();
 }
 
+async function confirmDrop() {
+  const path = dropping.value;
+  dropping.value = null;
+  if (path) await run(async () => void (instance.value = await instanceDropOwn(id, path)));
+}
+
 async function confirmDelete() {
   deleting.value = false;
   actionError.value = null;
@@ -466,16 +498,23 @@ onUnmounted(() => {
           <div>
             <h2 id="hand-heading" class="m-0 text-base font-bold">{{ handHeading(instance.manual.length) }}</h2>
             <div>
-              Its author doesn’t allow launchers to download it. Get it from its page and put it in the mods folder. It disappears from this list once it’s there.
+              Its author doesn’t allow launchers to download it. Download it in your browser, then press Check again: Portal takes a file it recognises from your
+              Downloads folder and puts it where it belongs. Any other file goes into the folder named beside it.
             </div>
           </div>
-          <div v-for="f in instance.manual" :key="f.path" class="flex flex-wrap items-center gap-2.5">
-            <span class="mono min-w-0 break-all font-bold">{{ f.name }}</span>
-            <AppButton v-if="isHttps(f.page)" variant="secondary" size="small" icon="external" @click="run(() => openPage(f.page))">Open its page</AppButton>
-          </div>
-          <div class="flex gap-2">
-            <AppButton variant="secondary" size="small" icon="folder" @click="run(() => openModsFolder(id, 'mod'))">Open mods folder</AppButton>
+          <div class="flex flex-wrap gap-2">
+            <AppButton v-if="handPages.length > 1" variant="primary" size="small" icon="external" @click="run(openHandPages)">Download all {{ handPages.length }}</AppButton>
             <AppButton variant="secondary" size="small" @click="checkAgain">Check again</AppButton>
+            <AppButton v-for="f in handFolders(instance.manual.map((m) => m.path))" :key="f.folder" variant="secondary" size="small" icon="folder" @click="run(() => openModsFolder(id, f.kind))">
+              Open {{ f.folder }} folder
+            </AppButton>
+          </div>
+          <div class="flex max-h-64 flex-col gap-2 overflow-y-auto">
+            <div v-for="f in instance.manual" :key="f.path" class="flex flex-wrap items-center gap-2.5">
+              <span class="mono min-w-0 break-all font-bold">{{ f.name }}</span>
+              <span>into {{ handFolder(f.path) }}</span>
+              <AppButton v-if="isHttps(f.page)" variant="secondary" size="small" icon="external" @click="run(() => openPage(f.page))">Download</AppButton>
+            </div>
           </div>
         </section>
       </Note>
@@ -485,9 +524,18 @@ onUnmounted(() => {
 
       <Note v-if="modsNote" :kind="modsNote.kind" role="status">{{ modsNote.text }}</Note>
 
-      <Note v-for="path in instance.skipped" :key="path" kind="info" role="note" aria-label="Skipped file">
-        The last sync left one pack file out: <span class="mono font-bold">{{ skippedName(path) }}</span>. Your own file with the same name is in its place, and Portal never
-        touches your files. Remove yours if you want the pack’s version.
+      <Note v-if="skippedNew" kind="info" role="note" aria-label="Skipped files">
+        <AppButton class="float-right ml-2" variant="secondary" size="small" @click="dismissSkipped">Dismiss</AppButton>
+        <details>
+          <summary class="cursor-pointer">{{ skippedHeading(instance.skipped.length) }}</summary>
+          <p class="mt-2">Portal never touches your files by itself. Choose the pack’s version of a file and the next sync puts it in place of yours.</p>
+          <ul class="mt-2 flex max-h-48 flex-col gap-1.5 overflow-y-auto">
+            <li v-for="path in instance.skipped" :key="path" class="flex flex-wrap items-center gap-2.5">
+              <span class="mono min-w-0 break-all font-bold">{{ skippedName(path) }}</span>
+              <AppButton variant="secondary" size="small" @click="dropping = path">Use the pack’s</AppButton>
+            </li>
+          </ul>
+        </details>
       </Note>
 
       <section v-if="modpack || !isHorizon(instance.loader)" class="card" aria-label="Modpack and memory">
@@ -663,6 +711,10 @@ onUnmounted(() => {
 
   <ConfirmDialog :open="removing !== null" :title="`Remove this ${words.one}?`" :action="`Remove ${words.one}`" @confirm="confirmRemove" @cancel="removing = null">
     This deletes <span class="mono font-bold">{{ removing?.name }}</span> from {{ instance?.name }}’s {{ words.many }} folder. It’s your own file, so no sync will bring it back.
+  </ConfirmDialog>
+  <ConfirmDialog :open="dropping !== null" title="Use the pack’s version?" action="Delete my file" @confirm="confirmDrop" @cancel="dropping = null">
+    This deletes your <span class="mono font-bold">{{ dropping }}</span> from {{ instance?.name }}. The pack’s version takes its place at the next sync, which runs when you press Play. It can’t be
+    undone.
   </ConfirmDialog>
   <ConfirmDialog :open="deleting" :title="`Delete ${instance?.name}?`" action="Delete instance" @confirm="confirmDelete" @cancel="deleting = false">
     {{ instance ? deleteBody(instance, kind === "mod" ? mods : null) : "" }}

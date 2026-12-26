@@ -377,9 +377,50 @@ pub fn record_played(paths: &Paths, id: &str, started_at: u64, seconds: u64) -> 
     })
 }
 
-pub fn check_manual(paths: &Paths, id: &str) -> Result<Instance> {
+// Drops what is in place from the list, after taking what the player downloaded but did not move.
+pub fn check_manual(paths: &Paths, id: &str, downloads: Option<&Path>) -> Result<Instance> {
     let game = game_dir(paths, id);
-    update(paths, id, |i| i.manual.retain(|m| safe_path(&m.path).is_ok_and(|p| !game.join(p).exists())))
+    update(paths, id, |i| {
+        i.manual.retain(|m| {
+            safe_path(&m.path).is_ok_and(|p| {
+                let to = game.join(&p);
+                if let (false, Some(dir), Some(sha1)) = (to.exists(), downloads, &m.sha1) {
+                    take_download(dir, &to, sha1);
+                }
+                !to.exists()
+            })
+        })
+    })
+}
+
+// Only a file that is the right one by its fingerprint. A browser names a second download
+// "name (1).jar", so every file that starts and ends as the name does is looked at.
+fn take_download(dir: &Path, to: &Path, sha1: &str) {
+    let Some(name) = to.file_name().and_then(|n| n.to_str()) else { return };
+    let (stem, ext) = name.rsplit_once('.').unwrap_or((name, ""));
+    let named_so = |p: &PathBuf| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(stem) && n.ends_with(ext));
+    let right = |p: &PathBuf| {
+        p.symlink_metadata().is_ok_and(|m| m.is_file()) && crate::download::sha1_file(p).is_ok_and(|h| h.eq_ignore_ascii_case(sha1))
+    };
+    let found = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(named_so).find(right);
+    let Some(from) = found else { return };
+    let _ = to.parent().map(std::fs::create_dir_all);
+    // A rename fails across drives.
+    if std::fs::rename(&from, to).is_err() && std::fs::copy(&from, to).is_ok() {
+        let _ = std::fs::remove_file(&from);
+    }
+}
+
+// Removes the player's own file that kept a pack's file out, so the next sync puts the pack's there.
+pub fn drop_own(paths: &Paths, id: &str, path: &str) -> Result<Instance> {
+    if !load(paths, id)?.skipped.iter().any(|s| s == path) {
+        return Err(Error::Other(format!("{path} is not a file the last sync left alone")));
+    }
+    match std::fs::remove_file(game_dir(paths, id).join(safe_path(path)?)) {
+        Err(e) if e.kind() != ErrorKind::NotFound => return Err(e.into()),
+        _ => {}
+    }
+    update(paths, id, |i| i.skipped.retain(|s| s != path))
 }
 
 static SYNCING: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -901,12 +942,49 @@ mod tests {
     fn check_manual_drops_files_that_arrived() {
         let (_t, p) = tmp();
         create(&p, "M", "1.21.1", None, Source::Manual).unwrap();
-        let hand = |path: &str| Manual { path: path.into(), name: "x".into(), page: String::new() };
+        let hand = |path: &str| Manual { path: path.into(), name: "x".into(), page: String::new(), sha1: None };
         update(&p, "m", |i| i.manual = vec![hand("mods/a.jar"), hand("mods/b.jar")]).unwrap();
         std::fs::write(game_dir(&p, "m").join("mods/a.jar"), b"x").unwrap();
-        let i = check_manual(&p, "m").unwrap();
+        let i = check_manual(&p, "m", None).unwrap();
         assert_eq!(i.manual, vec![hand("mods/b.jar")]);
         assert_eq!(load(&p, "m").unwrap().manual, vec![hand("mods/b.jar")]);
+
+        let downloads = game_dir(&p, "m").join("downloads");
+        std::fs::create_dir_all(&downloads).unwrap();
+        std::fs::write(downloads.join("b.jar"), b"got").unwrap();
+        std::fs::write(downloads.join("c.zip"), b"another file").unwrap();
+        let sha1 = crate::download::sha1_file(&downloads.join("b.jar")).unwrap().to_uppercase();
+        let known = |path: &str| Manual { sha1: Some(sha1.clone()), ..hand(path) };
+        // A file is only taken when it is known by its fingerprint to be the right one.
+        update(&p, "m", |i| i.manual.push(known("resourcepacks/c.zip"))).unwrap();
+        assert_eq!(check_manual(&p, "m", Some(&downloads)).unwrap().manual, vec![hand("mods/b.jar"), known("resourcepacks/c.zip")]);
+        update(&p, "m", |i| i.manual[0] = known("mods/b.jar")).unwrap();
+        assert_eq!(check_manual(&p, "m", Some(&downloads)).unwrap().manual, vec![known("resourcepacks/c.zip")]);
+        assert!(downloads.join("c.zip").exists());
+        assert_eq!(std::fs::read(game_dir(&p, "m").join("mods/b.jar")).unwrap(), b"got");
+        assert!(!downloads.join("b.jar").exists());
+
+        // A download the browser renamed is known by its fingerprint all the same.
+        std::fs::rename(downloads.join("c.zip"), downloads.join("d (1).jar")).unwrap();
+        let renamed = Manual { sha1: Some(crate::download::sha1_file(&downloads.join("d (1).jar")).unwrap()), ..hand("mods/d.jar") };
+        update(&p, "m", |i| i.manual = vec![renamed]).unwrap();
+        assert!(check_manual(&p, "m", Some(&downloads)).unwrap().manual.is_empty());
+        assert_eq!(std::fs::read(game_dir(&p, "m").join("mods/d.jar")).unwrap(), b"another file");
+    }
+
+    #[test]
+    fn dropping_your_own_file_is_only_for_what_a_sync_left_alone() {
+        let (_t, p) = tmp();
+        create(&p, "M", "1.21.1", None, Source::Manual).unwrap();
+        let game = game_dir(&p, "m");
+        std::fs::create_dir_all(game.join("config")).unwrap();
+        std::fs::write(game.join("config/a.toml"), b"mine").unwrap();
+        std::fs::write(game.join("options.txt"), b"mine").unwrap();
+        update(&p, "m", |i| i.skipped = vec!["config/a.toml".into()]).unwrap();
+        assert!(drop_own(&p, "m", "options.txt").is_err());
+        assert!(game.join("options.txt").exists());
+        assert!(drop_own(&p, "m", "config/a.toml").unwrap().skipped.is_empty());
+        assert!(!game.join("config/a.toml").exists());
     }
 
     #[test]
@@ -939,8 +1017,8 @@ mod tests {
             let writers = [
                 s.spawn(|| (1..=300).for_each(|n| { set_memory(&p, "m", 1024 + (n % 4) as u32 * 512).unwrap(); })),
                 s.spawn(|| (1..=300).for_each(|n| { record_played(&p, "m", n, 0).unwrap(); })),
-                s.spawn(|| (1..=300).for_each(|_| { check_manual(&p, "m").unwrap(); })),
-                s.spawn(|| (1..=300).for_each(|_| { check_manual(&p, "m").unwrap(); })),
+                s.spawn(|| (1..=300).for_each(|_| { check_manual(&p, "m", None).unwrap(); })),
+                s.spawn(|| (1..=300).for_each(|_| { check_manual(&p, "m", None).unwrap(); })),
             ];
             for i in 1..=300 {
                 synced.managed = managed(i);
@@ -970,9 +1048,9 @@ mod tests {
     fn check_manual_drops_unsafe_paths() {
         let (_t, p) = tmp();
         create(&p, "M", "1.21.1", None, Source::Manual).unwrap();
-        let hand = |path: &str| Manual { path: path.into(), name: "x".into(), page: String::new() };
+        let hand = |path: &str| Manual { path: path.into(), name: "x".into(), page: String::new(), sha1: None };
         update(&p, "m", |i| i.manual = vec![hand("../nothing-here"), hand("mods/b.jar")]).unwrap();
-        assert_eq!(check_manual(&p, "m").unwrap().manual, vec![hand("mods/b.jar")]);
+        assert_eq!(check_manual(&p, "m", None).unwrap().manual, vec![hand("mods/b.jar")]);
     }
 
     #[test]
