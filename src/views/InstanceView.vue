@@ -43,6 +43,7 @@ import BlockCube from "../components/BlockCube.vue";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
 import GameLog from "../components/GameLog.vue";
 import Icon from "../components/Icon.vue";
+import MemoryField from "../components/MemoryField.vue";
 import KindBadge from "../components/KindBadge.vue";
 import ModBrowser from "../components/ModBrowser.vue";
 import Note from "../components/Note.vue";
@@ -67,7 +68,6 @@ import {
   instanceSummary,
   isHttps,
   kindWords,
-  memoryFromText,
   modCounts,
   modsText,
   noModsText,
@@ -125,9 +125,6 @@ const filters = computed(() => [
 const modpack = computed(() => (instance.value ? instancePack(instance.value) : null));
 const packUrl = computed(() => (modpack.value ? packPage(modpack.value) : null));
 const memory = computed(() => instance.value?.memory_mb ?? choices.value?.default_memory_mb ?? null);
-// What the slider and the field show while one is being moved; saved on release.
-const memoryDraft = ref<number | null>(null);
-watch(memory, (mb) => (memoryDraft.value = mb), { immediate: true });
 
 async function loadInstance() {
   try {
@@ -284,24 +281,7 @@ async function closeBrowser() {
 
 const fail = (e: unknown) => (actionError.value = e as CommandError);
 
-async function setMemory(mb: number | null) {
-  if (mb === null || mb === memory.value) return void (memoryDraft.value = memory.value);
-  memoryDraft.value = mb;
-  actionError.value = null;
-  try {
-    instance.value = await instanceSetMemory(id, mb);
-  } catch (e) {
-    fail(e);
-    memoryDraft.value = memory.value;
-  }
-}
-async function typedMemory(event: Event) {
-  const input = event.target as HTMLInputElement;
-  if (!choices.value) return;
-  await setMemory(memoryFromText(input.value, choices.value.min_memory_mb, choices.value.max_memory_mb));
-  // The draft may not have changed, and then Vue leaves what was typed standing.
-  input.value = String(memoryDraft.value ?? "");
-}
+const setMemory = (mb: number) => run(async () => void (instance.value = await instanceSetMemory(id, mb)));
 
 // The other instances whose settings can be copied here; Horizon keeps its own.
 const others = ref<Instance[]>([]);
@@ -521,17 +501,7 @@ onUnmounted(() => {
           <span class="flex-1" />
           <div v-if="!isHorizon(instance.loader)" class="flex items-center gap-2.5">
             <label for="instance-memory" class="text-(--muted)">Memory</label>
-            <input
-              type="range" class="w-[220px] accent-(--primary)" aria-label="Memory slider" step="512"
-              :min="choices?.min_memory_mb" :max="choices?.max_memory_mb" :disabled="!choices || memoryDraft === null"
-              v-model.number="memoryDraft" @change="setMemory(memoryDraft)"
-            />
-            <input
-              id="instance-memory" type="number" class="input w-[96px]" step="512"
-              :min="choices?.min_memory_mb" :max="choices?.max_memory_mb" :disabled="!choices || memoryDraft === null"
-              :value="memoryDraft ?? ''" @change="typedMemory"
-            />
-            <span class="text-(--muted)">MB</span>
+            <MemoryField id="instance-memory" :mb="memory" :min="choices?.min_memory_mb" :max="choices?.max_memory_mb" :save="setMemory" />
           </div>
         </div>
       </section>

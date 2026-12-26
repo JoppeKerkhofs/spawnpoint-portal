@@ -512,7 +512,7 @@ async fn run(args: &[String]) -> Result<()> {
             let (client, paths) = (http_client(), Paths::new()?);
             let profile = auth::current_profile(&paths).await?;
             let instance = instance::load(&paths, id)?;
-            let memory = memory.unwrap_or(instance.memory_mb());
+            let memory = memory.unwrap_or(instance.memory_mb(&paths));
             let p = paths.clone();
             let (mut child, _) = with_progress(|tx| async move {
                 let tx = numbered(launch_stages(instance.loader.as_ref().map(|l| l.kind)), tx);

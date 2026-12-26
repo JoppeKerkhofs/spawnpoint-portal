@@ -2,7 +2,6 @@ use crate::state::{AppState, Claim, CmdResult, CommandError, Running, claim, end
 use portal_core::download::numbered;
 use portal_core::instance::{self, Instance, Kind, Listing, ModFile, PackRef};
 use portal_core::pack::{self, curseforge, ftb, modrinth};
-use portal_core::launch::DEFAULT_MEMORY_MB;
 use portal_core::loader::{self, Loader};
 use portal_core::{Error, Paths, auth, discord, gamefiles, gamelog, join as core_join, mods, options, panel, play, settings, worlds};
 use serde::Serialize;
@@ -27,13 +26,13 @@ pub struct Defaults {
     pub default_memory_mb: u32,
 }
 
-fn defaults_value() -> Defaults {
-    Defaults { min_memory_mb: instance::MIN_MEMORY_MB, max_memory_mb: instance::max_memory_mb(), default_memory_mb: DEFAULT_MEMORY_MB }
+fn defaults_value(paths: &Paths) -> Defaults {
+    Defaults { min_memory_mb: instance::MIN_MEMORY_MB, max_memory_mb: instance::max_memory_mb(), default_memory_mb: settings::load(paths).memory_mb() }
 }
 
 #[tauri::command]
-pub async fn defaults() -> CmdResult<Defaults> {
-    Ok(defaults_value())
+pub async fn defaults(state: State<'_, AppState>) -> CmdResult<Defaults> {
+    Ok(defaults_value(&state.paths))
 }
 
 fn now_secs() -> u64 {
@@ -395,7 +394,7 @@ pub async fn instance_launch(app: AppHandle, state: State<'_, AppState>, id: Str
     let profile = auth::current_profile(&state.paths).await?;
     let stages = play::launch_stages(inst.loader.as_ref().map(|l| l.kind));
     let progress = numbered(stages, forwarder(&app));
-    let (child, _) = play::start_instance(&state.client, &state.paths, &inst, profile, None, inst.memory_mb(), &progress).await?;
+    let (child, _) = play::start_instance(&state.client, &state.paths, &inst, profile, None, inst.memory_mb(&state.paths), &progress).await?;
     watch(app, state.paths.clone(), id, child);
     drop(lock);
     drop(claim);
@@ -533,8 +532,12 @@ mod tests {
 
     #[test]
     fn defaults_come_from_the_core() {
-        let v = serde_json::to_value(defaults_value()).unwrap();
+        let paths = Paths { root: std::env::temp_dir().join(format!("portal-defaults-{}", std::process::id())) };
+        let v = serde_json::to_value(defaults_value(&paths)).unwrap();
         assert_eq!(v, serde_json::json!({ "min_memory_mb": 1024, "max_memory_mb": instance::max_memory_mb(), "default_memory_mb": 4096 }));
+        settings::save(&paths, &settings::Settings { default_memory_mb: Some(2048), ..Default::default() }).unwrap();
+        assert_eq!(defaults_value(&paths).default_memory_mb, 2048);
+        let _ = std::fs::remove_dir_all(&paths.root);
     }
 
     #[test]

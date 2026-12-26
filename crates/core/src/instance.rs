@@ -69,8 +69,9 @@ pub fn max_memory_mb() -> u32 {
 }
 
 impl Instance {
-    pub fn memory_mb(&self) -> u32 {
-        self.memory_mb.unwrap_or(DEFAULT_MEMORY_MB)
+    // Its own amount, or the one from the settings.
+    pub fn memory_mb(&self, paths: &Paths) -> u32 {
+        self.memory_mb.unwrap_or_else(|| crate::settings::load(paths).memory_mb())
     }
 
     // The server's first, so the player's own choice wins where both name a flag. Checked again: instance.json is a file.
@@ -745,9 +746,12 @@ mod tests {
     fn memory_is_within_what_the_machine_has() {
         let (_t, p) = tmp();
         let i = create(&p, "M", "1.21.1", None, Source::Manual).unwrap();
-        assert_eq!(i.memory_mb(), 4096);
-        assert_eq!(set_memory(&p, "m", 3000).unwrap().memory_mb(), 3000);
-        assert_eq!(set_memory(&p, "m", max_memory_mb()).unwrap().memory_mb(), max_memory_mb());
+        assert_eq!(i.memory_mb(&p), 4096);
+        let settings = crate::settings::Settings { default_memory_mb: Some(2048), ..Default::default() };
+        crate::settings::save(&p, &settings).unwrap();
+        assert_eq!(i.memory_mb(&p), 2048);
+        assert_eq!(set_memory(&p, "m", 3000).unwrap().memory_mb(&p), 3000);
+        assert_eq!(set_memory(&p, "m", max_memory_mb()).unwrap().memory_mb(&p), max_memory_mb());
         assert!(set_memory(&p, "m", MIN_MEMORY_MB - 1).is_err());
         assert!(set_memory(&p, "m", max_memory_mb() + 1).is_err());
         assert_eq!(load(&p, "m").unwrap().memory_mb, Some(max_memory_mb()));
