@@ -57,7 +57,7 @@ pub fn parse_target(arg: &str, panels: &[Panel]) -> Result<(Panel, String)> {
 }
 
 fn pack_ref_of(mp: &panel::Modpack, version: String) -> PackRef {
-    PackRef { catalogue: mp.catalogue.clone(), project: mp.project.clone(), version, version_name: mp.version_name.clone() }
+    PackRef { catalogue: mp.catalogue.clone(), project: mp.project.clone(), version, version_name: mp.version_name.clone(), name: None }
 }
 
 async fn prepare(client: &Client, paths: &Paths, panel: &Panel, server: &Server) -> Result<(PackInstall, Option<PackRef>)> {
@@ -71,7 +71,7 @@ async fn prepare(client: &Client, paths: &Paths, panel: &Panel, server: &Server)
             } else {
                 pack::resolve(client, paths, &pack_ref).await?
             };
-            Some((pack_ref, resolved))
+            Some((pack_ref.named(&resolved), resolved))
         }
     };
     let mods = panel::client_mods(panel, &server.slug).await?;
@@ -267,7 +267,7 @@ fn build(
         files.retain(|w| w.path.to_lowercase() != path.to_lowercase());
         files.push(Wanted { path, from, hash: Some(Hash::Sha512(f.sha512)), size: Some(f.size), force: true });
     }
-    Ok(PackInstall { minecraft, loader, files })
+    Ok(PackInstall { minecraft, loader, files, ..Default::default() })
 }
 
 fn server_loader(server: &Server) -> Result<Option<Loader>> {
@@ -333,7 +333,7 @@ mod tests {
     #[test]
     fn a_servers_files_win_inside_the_folders_a_server_may_use_and_nowhere_else() {
         let file = |path: &str| panel::ClientFile { path: path.into(), sha512: "cc".into(), size: 3 };
-        let pack = PackInstall { minecraft: "1.21.1".into(), loader: None, files: vec![wanted("Config/create/Common.toml")] };
+        let pack = PackInstall { minecraft: "1.21.1".into(), files: vec![wanted("Config/create/Common.toml")], ..Default::default() };
         let chosen = ["config/create/common.toml", "kubejs/client_scripts/a.js", "config", "mods/x.jar", "options.txt", "saves/w/level.dat"];
         let mods = ClientMods { files: chosen.map(file).into(), ..Default::default() };
         let d = run(&server(Some("1.21.1"), None), Some(pack), mods).unwrap();
@@ -372,6 +372,7 @@ mod tests {
             minecraft: "1.21.1".into(),
             loader: Some(Loader { kind: LoaderKind::NeoForge, version: Some("21.1.90".into()) }),
             files: vec![wanted("mods/x.jar"), wanted("mods/y.jar"), wanted("config/c.toml")],
+            ..Default::default()
         };
         let mods = ClientMods { mods: vec![cm("z.jar", "zz", None), cm("X.jar", "new", None)], removed: vec!["Y.JAR".into()], ..Default::default() };
         let d = run(&server(Some("1.21.1"), Some(("neoforge", Some("1")))), Some(pack), mods).unwrap();
@@ -583,5 +584,11 @@ mod tests {
         let mp = panel::Modpack { catalogue: "ftb".into(), project: "1".into(), version: Some("9".into()), version_name: Some("1.3.7".into()) };
         let r = pack_ref_of(&mp, "9".into());
         assert_eq!((r.version.as_str(), r.version_name.as_deref()), ("9", Some("1.3.7")));
+        // The pack's own files give the name, and a version only where the catalogue gave none.
+        let files = PackInstall { name: Some("StoneBlock".into()), version_name: Some("one".into()), ..Default::default() };
+        let named = r.named(&files);
+        assert_eq!((named.name.as_deref(), named.version_name.as_deref()), (Some("StoneBlock"), Some("1.3.7")));
+        let bare = PackRef { version_name: None, ..named }.named(&PackInstall::default());
+        assert_eq!((bare.name.as_deref(), bare.version_name.as_deref()), (Some("StoneBlock"), None));
     }
 }

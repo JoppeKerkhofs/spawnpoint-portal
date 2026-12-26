@@ -20,6 +20,7 @@ export interface PackRef {
   project: string;
   version: string;
   version_name: string | null;
+  name?: string | null;
 }
 
 export type Source =
@@ -180,7 +181,8 @@ export const notify = (title: string, body: string, server: [string, string] | n
 export const onOpenServer = (cb: (panel: string, slug: string) => void): Promise<UnlistenFn> =>
   listen<[string, string]>("open-server", (e) => cb(e.payload[0], e.payload[1]));
 export interface Defaults {
-  memory_choices_mb: number[];
+  min_memory_mb: number;
+  max_memory_mb: number;
   default_memory_mb: number;
 }
 

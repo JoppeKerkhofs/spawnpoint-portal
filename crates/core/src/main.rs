@@ -152,7 +152,7 @@ fn pack_name(rest: &[String], pack: &PackRef) -> Result<String> {
 }
 
 fn pack_ref(catalogue: &str, project: &str, version: &str) -> PackRef {
-    PackRef { catalogue: catalogue.into(), project: project.into(), version: version.into(), version_name: None }
+    PackRef { catalogue: catalogue.into(), project: project.into(), version: version.into(), version_name: None, name: None }
 }
 
 fn print_manual(paths: &Paths, instance: &Instance, manual: &[Manual]) {

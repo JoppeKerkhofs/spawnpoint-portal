@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.5.7] - 2026-12-26
+
+### Added
+
+- An instance's page has a bar under its name with its modpack: the pack's name, the version it is on, and a link to the pack's page on Modrinth, CurseForge or FTB. The list of instances shows the name and version too. An instance you already have gets them the next time it syncs or its pack is updated.
+
+### Changed
+
+- The memory of an instance is set with a slider and a field in MB, in the bar under its name, up to all the memory your computer has. Before, 10 GB was the most you could pick.
+- Minecraft opens in a window of 1280 by 720 instead of its own small 854 by 480.
+- Portal opens in a bigger window, and in a smaller one on a screen it wouldn't fit.
+- The top of an instance's page keeps Log, the mods folder and Play in sight. Rename, Duplicate, Change version, Remove picture, the screenshots folder, Export and Delete moved into a menu behind the button with three dots.
+
 ## [0.5.6] - 2026-12-10
 
 ### Added
@@ -166,7 +179,8 @@ First release, for Windows.
 - A standard look, light or dark, and a blocky one, chosen on the Account page.
 - An installer, and a check for newer versions that never installs by itself.
 
-[Unreleased]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.6...HEAD
+[Unreleased]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.7...HEAD
+[0.5.7]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.6...v0.5.7
 [0.5.6]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.5...v0.5.6
 [0.5.5]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.3...v0.5.4

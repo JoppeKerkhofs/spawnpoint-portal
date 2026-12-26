@@ -1,6 +1,6 @@
-import type { ContentKind, Instance, InstalledMod, Loader, ModFile, ModInstall, Panel } from "../api";
+import type { ContentKind, Instance, InstalledMod, Loader, ModFile, ModInstall, PackRef, Panel } from "../api";
 import { count, minecraftText } from "./format";
-import { isHorizon, loaderText, packText } from "./instances";
+import { isHorizon, loaderText } from "./instances";
 import { loaderName } from "./servers";
 
 export type ModFilter = "all" | "pack" | "own";
@@ -29,13 +29,14 @@ export const modsText = (n: number, kind: ContentKind = "mod"): string => `${n} 
 export const noModsText = (q: string, kind: ContentKind = "mod"): string =>
   q.trim() ? `No ${kindWords[kind].one} matches “${q}”.` : `No ${kindWords[kind].many} here.`;
 
+export const instancePack = (i: Instance): PackRef | null => (i.source.kind === "manual" ? null : i.source.pack);
+
+// Without the modpack: that has a line of its own on the instance's page.
 export function instanceSummary(i: Instance, panels: Panel[]): string {
   const s = i.source;
-  const pack = s.kind === "pack" ? s.pack : s.kind === "server" ? s.pack : null;
   return [
     minecraftText(i.minecraft),
     i.loader && loaderText(i.loader),
-    pack && packText(pack),
     s.kind === "server" && `from ${i.name} on ${panels.find((p) => p.id === s.panel)?.name ?? s.panel}`,
   ]
     .filter(Boolean)
@@ -59,9 +60,11 @@ export function deleteBody(i: Instance, mods: ModFile[] | null): string {
   return `This removes the whole instance folder: ${what}, its configs, and its saved worlds. It can’t be undone.${again}`;
 }
 
-// The core's choices, plus a stored value outside them so the select never shows a wrong one.
-export const memoryOptions = (choices: number[], current: number): number[] =>
-  [...new Set([...choices, current])].sort((a, b) => a - b);
+// The MB that was typed, within what the machine has; null when it isn't a number.
+export const memoryFromText = (text: string, min: number, max: number): number | null => {
+  const mb = Number(text);
+  return text.trim() === "" || !Number.isFinite(mb) ? null : Math.min(max, Math.max(min, Math.round(mb)));
+};
 
 export type ResultControl = "install" | "pack" | "installed" | "update" | "disabled";
 

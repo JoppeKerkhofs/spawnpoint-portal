@@ -143,7 +143,7 @@ test("the first new operation clears a failure", async () => {
 
 test("loadPlaying takes the start time from the running list", async () => {
   vi.mocked(running).mockResolvedValue([{ instance: "homestead", started_at: 1_700_000_000 }]);
-  vi.mocked(defaults).mockResolvedValue({ memory_choices_mb: [4096], default_memory_mb: 4096 });
+  vi.mocked(defaults).mockResolvedValue({ min_memory_mb: 1024, max_memory_mb: 16384, default_memory_mb: 4096 });
   vi.mocked(instanceGet).mockResolvedValue(inst("homestead", { memory_mb: 6144 }));
   await loadPlaying();
   expect(playing.value).toEqual([{ instance: "homestead", name: "HOMESTEAD", since: new Date(1_700_000_000_000), host: null, memoryMb: 6144, serverKey: "p/homestead" }]);

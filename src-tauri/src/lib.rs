@@ -98,6 +98,16 @@ pub fn run() {
             instances::open_from_notifications(app.handle());
             // The page shows the window once it is drawn. Should the page never get that far, show it anyway.
             let window = app.get_webview_window("main");
+            // The window in tauri.conf.json is wider than a small laptop screen: there it shrinks to fit.
+            if let Some(w) = &window && let (Ok(Some(monitor)), Ok(size)) = (w.current_monitor(), w.inner_size()) {
+                let scale = monitor.scale_factor();
+                let (screen, size) = (monitor.size().to_logical::<f64>(scale), size.to_logical::<f64>(scale));
+                let fit = tauri::LogicalSize::new(size.width.min(screen.width * 0.9), size.height.min(screen.height * 0.9));
+                if fit != size {
+                    let _ = w.set_size(fit);
+                    let _ = w.center();
+                }
+            }
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_secs(3));
                 if let Some(window) = window {

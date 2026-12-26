@@ -227,8 +227,8 @@ html[data-theme="blocky"] {
   --title-shadow: #000000;
 }
 
-/* Inside a grey card or dialog the blocky text turns dark and the focus ring too. */
-html[data-theme="blocky"] :is(.card, dialog) {
+/* Inside a grey card, dialog or menu the blocky text turns dark and the focus ring too. */
+html[data-theme="blocky"] :is(.card, dialog, .menu-list) {
   --surface: #c6c6c6;
   --fg: #2b2b2b;
   --heading: #1b1b1b;
@@ -310,6 +310,24 @@ html[data-theme="blocky"] .btn:hover { filter: brightness(1.15); }
 html[data-theme="blocky"] .btn-primary:hover { background: var(--primary); }
 html[data-theme="blocky"] .btn:active { transform: translateY(2px); box-shadow: inset 3px 3px 0 rgba(0, 0, 0, 0.4); }
 html[data-theme="blocky"] .btn:disabled { opacity: 1; filter: grayscale(1) brightness(0.8); transform: none; }
+
+/* ---------- Menu: a details whose summary is the button ---------- */
+.menu { position: relative; }
+.menu > summary { list-style: none; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu-list {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: flex; flex-direction: column; min-width: 200px; padding: 4px;
+  background: var(--dialog-bg); border: var(--bw) solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-dialog);
+}
+.menu-item {
+  display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; white-space: nowrap; cursor: pointer;
+  font: inherit; font-size: 14px; text-align: left; color: var(--fg); background: none; border: 0; border-radius: var(--radius);
+}
+.menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--secondary-hover); }
+.menu-item:disabled { opacity: 0.5; cursor: default; }
+.menu-item.is-danger { color: var(--destructive); }
+/* Clear of the bevel that the blocky shadow draws inside the edge. */
+html[data-theme="blocky"] .menu-list { padding: 7px; }
 
 /* ---------- Input, select, checkbox ---------- */
 .label { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 500; color: var(--heading); }

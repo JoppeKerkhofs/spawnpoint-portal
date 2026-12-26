@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import type { Instance, InstalledMod, ModFile, Source } from "../api";
 import { memoryLabel } from "./format";
-import { browseNote, deleteBody, downloadsText, filterMods, handHeading, instanceSummary, isHttps, installedSentence, updatableCount, updatedSentence, memoryOptions, modCounts, modsText, noModsText, noResultsText, orderMods, resultControl, skippedName, updatableMod, modIcon, modPage } from "./mods";
+import { packPage } from "./instances";
+import { browseNote, deleteBody, downloadsText, filterMods, handHeading, instancePack, instanceSummary, isHttps, installedSentence, updatableCount, updatedSentence, memoryFromText, modCounts, modsText, noModsText, noResultsText, orderMods, resultControl, skippedName, updatableMod, modIcon, modPage } from "./mods";
 
 const m = (name: string, managed: boolean): ModFile => ({ name, size: 1, managed });
 const inst = (extra: Partial<Instance> = {}): Instance => ({
@@ -25,8 +26,12 @@ test('order, filter and counts', () => {
   expect(noModsText('xyz')).toBe('No mod matches “xyz”.'); expect(noModsText('')).toBe('No mods here.')
 })
 test('texts', () => {
-  expect(instanceSummary(homestead(), panels)).toBe('Minecraft 1.20.1 · Fabric 0.18.4 · Modrinth pack 1.3.7 · from Homestead on Joppe’s Spawnpoint')
+  expect(instanceSummary(homestead(), panels)).toBe('Minecraft 1.20.1 · Fabric 0.18.4 · from Homestead on Joppe’s Spawnpoint')
   expect(instanceSummary(inst(), panels)).toBe('Minecraft 1.20.1')
+  expect(instancePack(inst())).toBeNull(); expect(packPage(instancePack(homestead())!)).toMatch(/^https:\/\/modrinth\.com\/project\/./)
+  expect(packPage({ catalogue: 'curseforge', project: '925200', version: '1', version_name: null })).toBe('https://www.curseforge.com/projects/925200')
+  expect(packPage({ catalogue: 'ftb', project: '126', version: '1', version_name: null })).toBe('https://www.feed-the-beast.com/modpacks/126')
+  expect(packPage({ catalogue: 'elsewhere', project: 'x', version: '1', version_name: null })).toBeNull()
   expect(handHeading(1)).toBe('1 file to download by hand'); expect(handHeading(3)).toBe('3 files to download by hand')
   expect(skippedName('mods/iris-mc1.20.1-1.7.2.jar')).toBe('iris-mc1.20.1-1.7.2.jar'); expect(skippedName('config/x.toml')).toBe('config/x.toml')
   expect(deleteBody(homestead(), [m('a.jar', true), m('b.jar', false)])).toBe('This removes the whole instance folder: 2 mods (including your 1 own), its configs, and its saved worlds. It can’t be undone. You can always join the Homestead server again to get a fresh copy.')
@@ -39,8 +44,9 @@ test('delete body without a loaded list', () => {
 test('links and memory', () => {
   expect(isHttps('https://www.curseforge.com/x')).toBe(true); expect(isHttps('http://x')).toBe(false); expect(isHttps('javascript:alert(1)')).toBe(false); expect(isHttps('')).toBe(false)
   expect(memoryLabel(4096)).toBe('4 GB'); expect(memoryLabel(10240)).toBe('10 GB'); expect(memoryLabel(1536)).toBe('1.5 GB')
-  expect(memoryOptions([4096, 6144, 8192, 10240], 6144)).toEqual([4096, 6144, 8192, 10240])
-  expect(memoryOptions([4096, 6144], 5120)).toEqual([4096, 5120, 6144])
+  expect(memoryFromText('12288', 1024, 32768)).toBe(12288); expect(memoryFromText('2560.4', 1024, 32768)).toBe(2560)
+  expect(memoryFromText('64000', 1024, 32768)).toBe(32768); expect(memoryFromText('0', 1024, 32768)).toBe(1024)
+  expect(memoryFromText('', 1024, 32768)).toBeNull(); expect(memoryFromText('lots', 1024, 32768)).toBeNull()
 })
 
 const im = (extra: Partial<InstalledMod>): InstalledMod => ({ file: 'a.jar', managed: false, project: 'P1', title: 'Sodium', icon: null, update: false, disabled: false, ...extra })

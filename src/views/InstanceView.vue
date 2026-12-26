@@ -53,8 +53,8 @@ import Tile from "../components/Tile.vue";
 import VersionFields from "../components/VersionFields.vue";
 import WorldsCard from "../components/WorldsCard.vue";
 import ViewHead from "../components/ViewHead.vue";
-import { errorText, lastPlayedText, megabytes, memoryLabel } from "../logic/format";
-import { dropInstance, isHorizon, loaderChoice, playButton } from "../logic/instances";
+import { errorText, lastPlayedText, megabytes } from "../logic/format";
+import { dropInstance, isHorizon, loaderChoice, packPage, packText, playButton } from "../logic/instances";
 import { look } from "../logic/look";
 import { pictureFromFile } from "../logic/picture";
 import {
@@ -63,10 +63,11 @@ import {
   filterMods,
   handHeading,
   installedSentence,
+  instancePack,
   instanceSummary,
   isHttps,
   kindWords,
-  memoryOptions,
+  memoryFromText,
   modCounts,
   modsText,
   noModsText,
@@ -121,8 +122,12 @@ const filters = computed(() => [
   { value: "pack", label: `Pack ${counts.value.pack}` },
   { value: "own", label: `Own ${counts.value.own}` },
 ]);
+const modpack = computed(() => (instance.value ? instancePack(instance.value) : null));
+const packUrl = computed(() => (modpack.value ? packPage(modpack.value) : null));
 const memory = computed(() => instance.value?.memory_mb ?? choices.value?.default_memory_mb ?? null);
-const memoryChoices = computed(() => (memory.value === null ? [] : memoryOptions(choices.value?.memory_choices_mb ?? [], memory.value)));
+// What the slider and the field show while one is being moved; saved on release.
+const memoryDraft = ref<number | null>(null);
+watch(memory, (mb) => (memoryDraft.value = mb), { immediate: true });
 
 async function loadInstance() {
   try {
@@ -208,7 +213,13 @@ const versionOpen = ref(false);
 // The name as it is typed in the title; null while the title is not being edited.
 const newName = ref<string | null>(null);
 const nameInput = ref<HTMLInputElement | null>(null);
-const renameButton = ref<InstanceType<typeof AppButton> | null>(null);
+const more = ref<HTMLDetailsElement | null>(null);
+const moreButton = () => more.value?.querySelector("summary");
+function closeMore(refocus: boolean) {
+  if (more.value) more.value.open = false;
+  if (refocus) moreButton()?.focus();
+}
+const closeMoreOutside = (e: Event) => !more.value?.contains(e.target as Node) && closeMore(false);
 const copying = ref(false);
 const version = ref("");
 const loader = ref("none");
@@ -232,7 +243,7 @@ async function editName() {
   nameInput.value?.select();
 }
 
-// Enter and leaving the field save. The keys give the focus back to the pencil; a click elsewhere keeps its own.
+// Enter and leaving the field save. The keys give the focus back to the More button; a click elsewhere keeps its own.
 async function endName(save: boolean, refocus: boolean) {
   const name = newName.value?.trim();
   if (newName.value === null) return;
@@ -240,7 +251,7 @@ async function endName(save: boolean, refocus: boolean) {
   if (save && name && name !== instance.value!.name) await run(async () => void (instance.value = await instanceRename(id, name)));
   if (!refocus) return;
   await nextTick();
-  (renameButton.value?.$el as HTMLElement | undefined)?.focus();
+  moreButton()?.focus();
 }
 
 const exported = ref<string | null>(null);
@@ -273,15 +284,23 @@ async function closeBrowser() {
 
 const fail = (e: unknown) => (actionError.value = e as CommandError);
 
-async function setMemory(event: Event) {
-  const select = event.target as HTMLSelectElement;
+async function setMemory(mb: number | null) {
+  if (mb === null || mb === memory.value) return void (memoryDraft.value = memory.value);
+  memoryDraft.value = mb;
   actionError.value = null;
   try {
-    instance.value = await instanceSetMemory(id, Number(select.value));
+    instance.value = await instanceSetMemory(id, mb);
   } catch (e) {
     fail(e);
-    select.value = String(memory.value);
+    memoryDraft.value = memory.value;
   }
+}
+async function typedMemory(event: Event) {
+  const input = event.target as HTMLInputElement;
+  if (!choices.value) return;
+  await setMemory(memoryFromText(input.value, choices.value.min_memory_mb, choices.value.max_memory_mb));
+  // The draft may not have changed, and then Vue leaves what was typed standing.
+  input.value = String(memoryDraft.value ?? "");
 }
 
 // The other instances whose settings can be copied here; Horizon keeps its own.
@@ -388,8 +407,10 @@ onMounted(() => {
   panels().then((p) => (knownPanels.value = p), () => {});
   defaults().then((d) => (choices.value = d), () => {});
   allInstances().then((l) => (others.value = l.instances.filter((i) => i.id !== id && !isHorizon(i.loader))), () => {});
+  document.addEventListener("pointerdown", closeMoreOutside);
 });
 onUnmounted(() => {
+  document.removeEventListener("pointerdown", closeMoreOutside);
   lastPlayed.value = null;
   afterJoin.value = null;
   // Another instance's log, asked for from the status bar, stays asked for.
@@ -427,35 +448,24 @@ onUnmounted(() => {
       </label>
     </template>
     <template v-if="instance && play" #actions>
-      <div v-if="!isHorizon(instance.loader)" class="flex items-center gap-2">
-        <label for="instance-memory" class="text-[15px] text-(--muted)">Memory</label>
-        <select id="instance-memory" class="select w-[92px]" :value="memory ?? ''" :disabled="memory === null" @change="setMemory">
-          <option v-for="mb in memoryChoices" :key="mb" :value="mb">{{ memoryLabel(mb) }}</option>
-        </select>
-      </div>
-      <AppButton v-if="instance.own_picture" variant="secondary" @click="removePicture">Remove picture</AppButton>
-      <AppButton ref="renameButton" variant="secondary" icon="pencil" aria-label="Rename" title="Rename" @click="editName" />
-      <AppButton
-        variant="secondary"
-        icon="copy"
-        :aria-label="copying ? 'Duplicating…' : 'Duplicate'"
-        title="Duplicate: a copy with its mods, configs and worlds"
-        :disabled="busy || isPlaying || copying"
-        @click="duplicate"
-      />
-      <AppButton v-if="ownVersion" variant="secondary" :aria-expanded="versionOpen" @click="toggleVersion">Change version</AppButton>
       <AppButton variant="secondary" :aria-pressed="openLog === id" @click="openLog = openLog === id ? null : id">Log</AppButton>
       <AppButton variant="secondary" icon="folder" @click="run(() => openModsFolder(id, kind))">{{ words.title }} folder</AppButton>
-      <AppButton variant="secondary" icon="folder" @click="run(() => openGameFolder(id, 'screenshots'))">Screenshots</AppButton>
-      <AppButton
-        variant="secondary"
-        title="Export: a .mrpack file with the mods, packs and settings, without the worlds"
-        :disabled="exporting"
-        @click="exportFile"
-      >
-        Export
-      </AppButton>
-      <AppButton variant="danger" icon="trash" :disabled="busy" @click="deleting = true">Delete</AppButton>
+      <details ref="more" class="menu" @keydown.esc="closeMore(true)">
+        <summary class="btn has-icon" aria-label="More actions" title="More actions"><Icon name="more" /></summary>
+        <div class="menu-list" @click="closeMore(false)">
+          <button type="button" class="menu-item" @click="editName"><Icon name="pencil" />Rename</button>
+          <button type="button" class="menu-item" title="A copy with its mods, configs and worlds" :disabled="busy || isPlaying || copying" @click="duplicate">
+            <Icon name="copy" />{{ copying ? "Duplicating…" : "Duplicate" }}
+          </button>
+          <button v-if="ownVersion" type="button" class="menu-item" @click="toggleVersion"><Icon name="refresh" />Change version</button>
+          <button v-if="instance.own_picture" type="button" class="menu-item" @click="removePicture"><Icon name="close" />Remove picture</button>
+          <button type="button" class="menu-item" @click="run(() => openGameFolder(id, 'screenshots'))"><Icon name="folder" />Screenshots folder</button>
+          <button type="button" class="menu-item" title="A .mrpack file with the mods, packs and settings, without the worlds" :disabled="exporting" @click="exportFile">
+            <Icon name="upload" />Export
+          </button>
+          <button type="button" class="menu-item is-danger" :disabled="busy" @click="deleting = true"><Icon name="trash" />Delete</button>
+        </div>
+      </details>
       <AppButton variant="primary" icon="play" :disabled="play.disabled" :aria-label="play.aria" @click="launch">{{ play.label }}</AppButton>
     </template>
   </ViewHead>
@@ -499,6 +509,32 @@ onUnmounted(() => {
         The last sync left one pack file out: <span class="mono font-bold">{{ skippedName(path) }}</span>. Your own file with the same name is in its place, and Portal never
         touches your files. Remove yours if you want the pack’s version.
       </Note>
+
+      <section v-if="modpack || !isHorizon(instance.loader)" class="card" aria-label="Modpack and memory">
+        <div class="card-body flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div v-if="modpack" class="flex min-w-0 items-center gap-2.5">
+            <Icon name="box" />
+            <span class="text-(--muted)">Modpack</span>
+            <span class="truncate font-bold">{{ packText(modpack) }}</span>
+            <AppButton v-if="packUrl" variant="secondary" size="small" icon="external" @click="run(() => openPage(packUrl!))">Open its page</AppButton>
+          </div>
+          <span class="flex-1" />
+          <div v-if="!isHorizon(instance.loader)" class="flex items-center gap-2.5">
+            <label for="instance-memory" class="text-(--muted)">Memory</label>
+            <input
+              type="range" class="w-[220px] accent-(--primary)" aria-label="Memory slider" step="512"
+              :min="choices?.min_memory_mb" :max="choices?.max_memory_mb" :disabled="!choices || memoryDraft === null"
+              v-model.number="memoryDraft" @change="setMemory(memoryDraft)"
+            />
+            <input
+              id="instance-memory" type="number" class="input w-[96px]" step="512"
+              :min="choices?.min_memory_mb" :max="choices?.max_memory_mb" :disabled="!choices || memoryDraft === null"
+              :value="memoryDraft ?? ''" @change="typedMemory"
+            />
+            <span class="text-(--muted)">MB</span>
+          </div>
+        </div>
+      </section>
 
       <section v-if="versionOpen && ownVersion" class="card" aria-labelledby="version-heading">
         <div class="card-head">

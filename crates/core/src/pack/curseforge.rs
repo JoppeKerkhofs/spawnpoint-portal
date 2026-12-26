@@ -20,10 +20,14 @@ pub(crate) struct Manifest {
     pub loader: Option<Loader>,
     pub overrides: String,
     pub files: Vec<u64>,
+    pub name: Option<String>,
+    pub version: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct Raw {
+    name: Option<String>,
+    version: Option<String>,
     minecraft: RawMinecraft,
     overrides: Option<String>,
     #[serde(default)]
@@ -73,6 +77,8 @@ pub(crate) fn parse_manifest(json: &str) -> Result<Manifest> {
         loader,
         overrides: raw.overrides.filter(|o| !o.is_empty()).unwrap_or_else(|| "overrides".into()),
         files: raw.files.iter().filter(|f| f.required != Some(false)).map(|f| f.file_id).collect(),
+        name: super::label(raw.name),
+        version: super::label(raw.version),
     })
 }
 
@@ -115,7 +121,7 @@ pub(crate) fn wanted(manifest: &Manifest, files: &[PackFile], archive: &Path) ->
         let size = Some(bytes.len() as u64);
         out.push(Wanted { path, from: Origin::Bytes(bytes), hash: None, size, force: false });
     }
-    Ok(PackInstall { minecraft: manifest.minecraft.clone(), loader: manifest.loader.clone(), files: out })
+    Ok(PackInstall { minecraft: manifest.minecraft.clone(), loader: manifest.loader.clone(), files: out, name: manifest.name.clone(), version_name: manifest.version.clone() })
 }
 
 pub async fn resolve(client: &reqwest::Client, paths: &Paths, panel: &Panel, source: &PackSource<'_>) -> Result<PackInstall> {

@@ -32,6 +32,8 @@ test('where an instance comes from', () => {
   expect(kindOf(home)).toBe('Server'); expect(kindTone(home)).toBe('own'); expect(kindTone(inst())).toBe('hand')
   expect(loaderText({ kind: 'neoforge', version: '21.1.77' })).toBe('NeoForge 21.1.77'); expect(loaderText(null)).toBe('No mod loader'); expect(loaderText({ kind: 'horizon', version: null })).toBe('Horizon')
   expect(packText({ catalogue: 'modrinth', project: 'x', version: 'y', version_name: '1.3.7' })).toBe('Modrinth pack 1.3.7')
+  expect(packText({ catalogue: 'modrinth', project: 'x', version: 'y', version_name: 'v33', name: 'Better MC' })).toBe('Better MC v33 (Modrinth)')
+  expect(packText({ catalogue: 'ftb', project: 'x', version: 'y', version_name: null, name: 'StoneBlock' })).toBe('StoneBlock (FTB)')
 })
 test('create needs a name and versions', () => {
   expect(canCreate('  ', ['26.3'])).toBe(false); expect(canCreate('My new world', null)).toBe(false); expect(canCreate('My new world', ['26.3'])).toBe(true); expect(canCreate('My new world', null, true)).toBe(true); expect(canCreate(' ', null, true)).toBe(false)

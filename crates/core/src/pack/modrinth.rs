@@ -15,6 +15,9 @@ use crate::{Error, Paths, Result};
 
 #[derive(Deserialize)]
 struct Index {
+    name: Option<String>,
+    #[serde(rename = "versionId")]
+    version_id: Option<String>,
     dependencies: BTreeMap<String, String>,
     files: Vec<IndexFile>,
 }
@@ -65,7 +68,7 @@ pub fn parse_index(json: &str) -> Result<PackInstall> {
         let from = Origin::Url(https_url(url, &f.path)?);
         files.push(Wanted { path: f.path, from, hash: Some(Hash::Sha1(f.hashes.sha1)), size: f.file_size, force: false });
     }
-    Ok(PackInstall { minecraft, loader, files })
+    Ok(PackInstall { minecraft, loader, files, name: super::label(index.name), version_name: super::label(index.version_id) })
 }
 
 pub fn read_mrpack(archive: &Path) -> Result<PackInstall> {
@@ -306,6 +309,7 @@ mod tests {
         assert_eq!(p.files.len(), 2);
         assert!(p.files.iter().all(|f| matches!(f.hash, Some(Hash::Sha1(_))) && matches!(f.from, Origin::Url(_))));
         assert!(matches!(p.loader.unwrap().kind, LoaderKind::Fabric));
+        assert_eq!((p.name.as_deref(), p.version_name.as_deref()), (Some("Fabulously Optimized"), Some("15.0.0-beta.4")));
     }
 
     #[test]

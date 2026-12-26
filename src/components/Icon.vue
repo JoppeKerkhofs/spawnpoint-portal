@@ -1,7 +1,7 @@
 <script lang="ts">
 export type IconName =
   | "refresh" | "plus" | "play" | "folder" | "trash" | "upload" | "lock" | "external" | "check"
-  | "warning" | "info" | "chevron-left" | "server" | "box" | "link" | "user" | "minimize" | "maximize" | "close" | "pencil" | "copy" | "shirt";
+  | "warning" | "info" | "chevron-left" | "server" | "box" | "link" | "user" | "minimize" | "maximize" | "close" | "pencil" | "copy" | "shirt" | "more";
 </script>
 
 <script setup lang="ts">
@@ -29,6 +29,7 @@ const paths: Record<IconName, string[]> = {
   pencil: ["M4 20h4L19 9l-4-4L4 16z", "M13.5 6.5l4 4"],
   copy: ["M9 9h11v11H9z", "M5 15H4V4h11v1"],
   shirt: ["M9 3 4 6l2 4 2-1v11h8V9l2 1 2-4-5-3c-.4 1.4-1.6 2.3-3 2.3S9.4 4.4 9 3z"],
+  more: ["M4 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M18 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0"],
   minimize: ["M0 5h10"],
   maximize: ["M.5 .5h9v9h-9z"],
   close: ["M0 0l10 10M10 0 0 10"],
