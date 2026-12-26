@@ -89,23 +89,19 @@ pub(crate) fn wanted(manifest: &Manifest, files: &[PackFile], archive: &Path) ->
             return Err(Error::Other(format!("{:?} is not a plain file name", f.name)));
         }
         let lower = f.name.to_ascii_lowercase();
-        // ponytail: by extension; ask the panel for the class when a shader pack lands in the wrong folder
+        // A panel before 1.9.19 does not say what a zip is: there it counts as a resource pack.
         let folder = if lower.ends_with(".jar") {
             "mods"
         } else if lower.ends_with(".zip") {
-            "resourcepacks"
+            if f.kind.as_deref() == Some("shader") { "shaderpacks" } else { "resourcepacks" }
         } else {
             return Err(Error::Other(format!("do not know where to put {}", f.name)));
         };
-        let mut hash = None;
+        let hash = f.sha1.clone().filter(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit())).map(Hash::Sha1);
         let from = match &f.url {
             Some(url) if url.starts_with("https://") => Origin::Url(url.clone()),
             Some(_) => return Err(Error::Other(format!("the panel lists a download that is not https: {}", f.name))),
-            None => {
-                // ponytail: only for a file fetched by hand; give it to every file to check the launcher's own downloads too.
-                hash = f.sha1.clone().filter(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit())).map(Hash::Sha1);
-                Origin::Manual { name: f.name.clone(), page: download_page(f.project, f.file) }
-            }
+            None => Origin::Manual { name: f.name.clone(), page: download_page(f.project, f.file) },
         };
         out.push(Wanted { path: format!("{folder}/{}", f.name), from, hash, size: None, force: false });
     }
@@ -245,7 +241,7 @@ mod tests {
     }
 
     fn pf(name: &str, url: Option<&str>, page: Option<&str>) -> PackFile {
-        PackFile { project: 1, file: 2, name: name.into(), url: url.map(Into::into), page: page.map(Into::into), sha1: Some("AB".repeat(20)) }
+        PackFile { project: 1, file: 2, name: name.into(), url: url.map(Into::into), page: page.map(Into::into), sha1: Some("AB".repeat(20)), kind: None }
     }
 
     fn archive(entries: &[(&str, &str)]) -> (crate::download::testing::Tmp, std::path::PathBuf) {
@@ -266,17 +262,19 @@ mod tests {
         let m = parse_manifest(include_str!("../../tests/fixtures/curseforge-manifest.json")).unwrap();
         let (_dir, path) = archive(&[("manifest.json", "{}"), ("overrides/config/x.toml", "x"), ("other/y.txt", "y")]);
         let page = "https://www.curseforge.com/api/v1/mods/1/files/2/download";
-        let files = [pf("a.jar", Some("https://cdn/a.jar"), None), pf("b.jar", None, Some("https://www.curseforge.com/minecraft/mc-mods/b")), pf("pack.zip", Some("https://cdn/pack.zip"), None)];
+        let shader = PackFile { kind: Some("shader".into()), sha1: Some("not a fingerprint".into()), ..pf("glow.zip", Some("https://cdn/glow.zip"), None) };
+        let files = [shader, pf("a.jar", Some("https://cdn/a.jar"), None), pf("b.jar", None, Some("https://www.curseforge.com/minecraft/mc-mods/b")), pf("pack.zip", Some("https://cdn/pack.zip"), None)];
         let p = wanted(&m, &files, &path).unwrap();
         assert_eq!((p.minecraft.as_str(), p.loader.clone().unwrap().kind), ("1.20.1", LoaderKind::Forge));
         let get = |path: &str| p.files.iter().find(|f| f.path == path).unwrap_or_else(|| panic!("{path}"));
         assert!(matches!(&get("mods/a.jar").from, Origin::Url(u) if u == "https://cdn/a.jar"));
         assert!(matches!(&get("mods/b.jar").from, Origin::Manual { name, page: pg } if name == "b.jar" && pg == page));
         assert!(matches!(&get("mods/b.jar").hash, Some(Hash::Sha1(h)) if *h == "AB".repeat(20)));
-        assert!(get("mods/a.jar").hash.is_none());
+        assert!(matches!(&get("mods/a.jar").hash, Some(Hash::Sha1(_))));
+        assert!(get("shaderpacks/glow.zip").hash.is_none());
         assert!(matches!(&get("resourcepacks/pack.zip").from, Origin::Url(_)));
         assert!(matches!(&get("config/x.toml").from, Origin::Bytes(b) if b == b"x"));
-        assert_eq!(p.files.len(), 4);
+        assert_eq!(p.files.len(), 5);
     }
 
     #[test]

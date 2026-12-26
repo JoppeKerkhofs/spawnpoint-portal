@@ -162,6 +162,7 @@ export const packInstall = (catalogue: Catalogue, name: string, project: string,
 export const packUpdate = (id: string, version: string, versionName: string | null) => invoke<Instance>("pack_update", { id, version, versionName });
 export const instanceSetPicture =(id: string, picture: string | null) => invoke<Instance>("instance_set_picture", { id, picture });
 export const instanceCheckManual = (id: string) => invoke<Instance>("instance_check_manual", { id });
+export const instanceDropOwn = (id: string, path: string) => invoke<Instance>("instance_drop_own", { id, path });
 export interface LogSection {
   name: string;
   text: string;

@@ -4,6 +4,7 @@ import {
   defaults,
   instanceAddMod,
   instanceCheckManual,
+  instanceDropOwn,
   instanceCopySettings,
   instanceDelete,
   instanceDuplicate,
@@ -105,6 +106,8 @@ const filter = ref<ModFilter>("all");
 const query = ref("");
 const removing = ref<ModFile | null>(null);
 const deleting = ref(false);
+// The file of the player's own that is to make way for the pack's.
+const dropping = ref<string | null>(null);
 const browsing = ref(false);
 const pictureInput = ref<HTMLInputElement | null>(null);
 const browseButton = ref<InstanceType<typeof AppButton> | null>(null);
@@ -373,6 +376,12 @@ async function confirmRemove() {
   await refresh();
 }
 
+async function confirmDrop() {
+  const path = dropping.value;
+  dropping.value = null;
+  if (path) await run(async () => void (instance.value = await instanceDropOwn(id, path)));
+}
+
 async function confirmDelete() {
   deleting.value = false;
   actionError.value = null;
@@ -519,9 +528,12 @@ onUnmounted(() => {
         <AppButton class="float-right ml-2" variant="secondary" size="small" @click="dismissSkipped">Dismiss</AppButton>
         <details>
           <summary class="cursor-pointer">{{ skippedHeading(instance.skipped.length) }}</summary>
-          <p class="mt-2">Portal never touches your files. Remove yours if you want the pack’s version.</p>
-          <ul class="mono mt-2 max-h-48 overflow-y-auto font-bold">
-            <li v-for="path in instance.skipped" :key="path">{{ skippedName(path) }}</li>
+          <p class="mt-2">Portal never touches your files by itself. Choose the pack’s version of a file and the next sync puts it in place of yours.</p>
+          <ul class="mt-2 flex max-h-48 flex-col gap-1.5 overflow-y-auto">
+            <li v-for="path in instance.skipped" :key="path" class="flex flex-wrap items-center gap-2.5">
+              <span class="mono min-w-0 break-all font-bold">{{ skippedName(path) }}</span>
+              <AppButton variant="secondary" size="small" @click="dropping = path">Use the pack’s</AppButton>
+            </li>
           </ul>
         </details>
       </Note>
@@ -699,6 +711,10 @@ onUnmounted(() => {
 
   <ConfirmDialog :open="removing !== null" :title="`Remove this ${words.one}?`" :action="`Remove ${words.one}`" @confirm="confirmRemove" @cancel="removing = null">
     This deletes <span class="mono font-bold">{{ removing?.name }}</span> from {{ instance?.name }}’s {{ words.many }} folder. It’s your own file, so no sync will bring it back.
+  </ConfirmDialog>
+  <ConfirmDialog :open="dropping !== null" title="Use the pack’s version?" action="Delete my file" @confirm="confirmDrop" @cancel="dropping = null">
+    This deletes your <span class="mono font-bold">{{ dropping }}</span> from {{ instance?.name }}. The pack’s version takes its place at the next sync, which runs when you press Play. It can’t be
+    undone.
   </ConfirmDialog>
   <ConfirmDialog :open="deleting" :title="`Delete ${instance?.name}?`" action="Delete instance" @confirm="confirmDelete" @cancel="deleting = false">
     {{ instance ? deleteBody(instance, kind === "mod" ? mods : null) : "" }}

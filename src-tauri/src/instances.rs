@@ -372,6 +372,12 @@ pub async fn instance_set_memory(state: State<'_, AppState>, id: String, mb: u32
 }
 
 #[tauri::command]
+pub async fn instance_drop_own(state: State<'_, AppState>, id: String, path: String) -> CmdResult<Instance> {
+    refuse_if_running(&state.running, &id)?;
+    Ok(instance::drop_own(&state.paths, &id, &path)?)
+}
+
+#[tauri::command]
 pub async fn instance_check_manual(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<Instance> {
     Ok(instance::check_manual(&state.paths, &id, app.path().download_dir().ok().as_deref())?)
 }

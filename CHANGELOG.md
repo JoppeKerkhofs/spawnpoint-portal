@@ -12,10 +12,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - An instance made from a server gets the shader packs and resource packs that server has, and loses the ones the server takes away. This needs a panel from 1.9.17.
 
+### Fixed
+
+- A shader pack that comes with a CurseForge pack lands in the shaders folder, where it went to the resource packs. This needs a panel from 1.9.19.
+
+### Security
+
+- Every file of a CurseForge pack is checked against its fingerprint after its download, with a panel from 1.9.18.
+
 ### Changed
 
-- A file a pack may not download for you opens as the download itself in your browser, where it opened a page with a download button. One button at the top of the list starts all of them, every file says which folder it belongs in, and Check again takes the files it recognises from your Downloads folder and puts them there. For a CurseForge pack that needs a panel from 1.9.18. The files of an instance you already have follow after its next sync.
-- The files a sync left alone because your own are in their place are one closed line on an instance's page that opens into the list, where every file had its own notice. Dismiss hides it until a sync leaves another file alone.
+- A file a pack may not download for you opens as the download itself in your browser, where it opened a page with a download button. One button at the top of the list starts all of them, every file says which folder it belongs in, and Check again takes the files it recognises from your Downloads folder and puts them there. A download your browser gave another name, such as one ending in (1), is recognised too. For a CurseForge pack that needs a panel from 1.9.18. The files of an instance you already have follow after its next sync.
+- The files a sync left alone because your own are in their place are one closed line on an instance's page that opens into the list, where every file had its own notice. Dismiss hides it until a sync leaves another file alone, and Use the pack’s beside a file deletes yours so the next sync puts the pack’s in its place.
 
 ## [0.5.8] - 2026-12-26
 
