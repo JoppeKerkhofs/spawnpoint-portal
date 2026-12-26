@@ -40,6 +40,7 @@ pub fn run() {
             instances::pack_import,
             instances::instance_export,
             instances::instance_check_manual,
+            instances::instance_drop_own,
             instances::instance_log,
             instances::instance_launch,
             instances::join,

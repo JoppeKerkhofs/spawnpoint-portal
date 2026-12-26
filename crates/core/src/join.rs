@@ -225,7 +225,7 @@ pub fn desired(panel: &Panel, server: &Server, pack: Option<PackInstall>, mods: 
 }
 
 // Where a server may put files, below the folder itself. The panel offers the same folders.
-const CLIENT_ROOTS: [&str; 4] = ["config", "defaultconfigs", "kubejs", "scripts"];
+const CLIENT_ROOTS: [&str; 6] = ["config", "defaultconfigs", "kubejs", "scripts", "shaderpacks", "resourcepacks"];
 
 fn build(
     server: &Server,
@@ -334,11 +334,11 @@ mod tests {
     fn a_servers_files_win_inside_the_folders_a_server_may_use_and_nowhere_else() {
         let file = |path: &str| panel::ClientFile { path: path.into(), sha512: "cc".into(), size: 3 };
         let pack = PackInstall { minecraft: "1.21.1".into(), files: vec![wanted("Config/create/Common.toml")], ..Default::default() };
-        let chosen = ["config/create/common.toml", "kubejs/client_scripts/a.js", "config", "mods/x.jar", "options.txt", "saves/w/level.dat"];
+        let chosen = ["config/create/common.toml", "kubejs/client_scripts/a.js", "config", "mods/x.jar", "options.txt", "saves/w/level.dat", "shaderpacks/a.zip", "resourcepacks/b.zip"];
         let mods = ClientMods { files: chosen.map(file).into(), ..Default::default() };
         let d = run(&server(Some("1.21.1"), None), Some(pack), mods).unwrap();
         let got: Vec<(&str, bool)> = d.files.iter().map(|f| (f.path.as_str(), f.force)).collect();
-        assert_eq!(got, [("config/create/common.toml", true), ("kubejs/client_scripts/a.js", true)]);
+        assert_eq!(got, [("config/create/common.toml", true), ("kubejs/client_scripts/a.js", true), ("shaderpacks/a.zip", true), ("resourcepacks/b.zip", true)]);
         assert!(matches!(&d.files[0].from, Origin::PanelFile { url, .. } if url == "https://p/config/create/common.toml"));
         assert!(matches!(&d.files[0].hash, Some(Hash::Sha512(h)) if h == "cc"));
 

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { Instance, InstalledMod, ModFile, Source } from "../api";
 import { memoryLabel } from "./format";
 import { packPage } from "./instances";
-import { browseNote, deleteBody, downloadsText, filterMods, handHeading, instancePack, instanceSummary, isHttps, installedSentence, updatableCount, updatedSentence, memoryFromText, modCounts, modsText, noModsText, noResultsText, orderMods, resultControl, skippedName, updatableMod, modIcon, modPage } from "./mods";
+import { browseNote, deleteBody, downloadsText, filterMods, handFolder, handFolders, handHeading, instancePack, instanceSummary, isHttps, installedSentence, updatableCount, updatedSentence, memoryFromText, modCounts, modsText, noModsText, noResultsText, orderMods, resultControl, skippedHeading, skippedName, updatableMod, modIcon, modPage } from "./mods";
 
 const m = (name: string, managed: boolean): ModFile => ({ name, size: 1, managed });
 const inst = (extra: Partial<Instance> = {}): Instance => ({
@@ -33,6 +33,9 @@ test('texts', () => {
   expect(packPage({ catalogue: 'ftb', project: '126', version: '1', version_name: null })).toBe('https://www.feed-the-beast.com/modpacks/126')
   expect(packPage({ catalogue: 'elsewhere', project: 'x', version: '1', version_name: null })).toBeNull()
   expect(handHeading(1)).toBe('1 file to download by hand'); expect(handHeading(3)).toBe('3 files to download by hand')
+  expect(handFolder('resourcepacks/a b.zip')).toBe('resourcepacks')
+  expect(handFolders(['mods/a.jar', 'resourcepacks/b.zip', 'mods/c.jar', 'config/x'])).toEqual([{ folder: 'mods', kind: 'mod' }, { folder: 'resourcepacks', kind: 'resourcepack' }])
+  expect(skippedHeading(1)).toBe('The last sync kept 1 file of yours instead of the pack’s'); expect(skippedHeading(9)).toBe('The last sync kept 9 files of yours instead of the pack’s')
   expect(skippedName('mods/iris-mc1.20.1-1.7.2.jar')).toBe('iris-mc1.20.1-1.7.2.jar'); expect(skippedName('config/x.toml')).toBe('config/x.toml')
   expect(deleteBody(homestead(), [m('a.jar', true), m('b.jar', false)])).toBe('This removes the whole instance folder: 2 mods (including your 1 own), its configs, and its saved worlds. It can’t be undone. You can always join the Homestead server again to get a fresh copy.')
   expect(deleteBody(inst({ name: 'Old times', source: { kind: 'manual' } }), [m('a.jar', true)])).toBe('This removes the whole instance folder: 1 mod, its configs, and its saved worlds. It can’t be undone.')
