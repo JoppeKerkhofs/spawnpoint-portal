@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.5.9] - 2026-12-26
+
 ### Added
 
 - An instance made from a server gets the shader packs and resource packs that server has, and loses the ones the server takes away. This needs a panel from 1.9.17.
@@ -193,7 +195,8 @@ First release, for Windows.
 - A standard look, light or dark, and a blocky one, chosen on the Account page.
 - An installer, and a check for newer versions that never installs by itself.
 
-[Unreleased]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.8...HEAD
+[Unreleased]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.9...HEAD
+[0.5.9]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.8...v0.5.9
 [0.5.8]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.7...v0.5.8
 [0.5.7]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.6...v0.5.7
 [0.5.6]: https://github.com/JoppeKerkhofs/spawnpoint-portal/compare/v0.5.5...v0.5.6
