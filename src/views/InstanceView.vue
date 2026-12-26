@@ -215,7 +215,13 @@ const versionOpen = ref(false);
 // The name as it is typed in the title; null while the title is not being edited.
 const newName = ref<string | null>(null);
 const nameInput = ref<HTMLInputElement | null>(null);
-const renameButton = ref<InstanceType<typeof AppButton> | null>(null);
+const more = ref<HTMLDetailsElement | null>(null);
+const moreButton = () => more.value?.querySelector("summary");
+function closeMore(refocus: boolean) {
+  if (more.value) more.value.open = false;
+  if (refocus) moreButton()?.focus();
+}
+const closeMoreOutside = (e: Event) => !more.value?.contains(e.target as Node) && closeMore(false);
 const copying = ref(false);
 const version = ref("");
 const loader = ref("none");
@@ -239,7 +245,7 @@ async function editName() {
   nameInput.value?.select();
 }
 
-// Enter and leaving the field save. The keys give the focus back to the pencil; a click elsewhere keeps its own.
+// Enter and leaving the field save. The keys give the focus back to the More button; a click elsewhere keeps its own.
 async function endName(save: boolean, refocus: boolean) {
   const name = newName.value?.trim();
   if (newName.value === null) return;
@@ -247,7 +253,7 @@ async function endName(save: boolean, refocus: boolean) {
   if (save && name && name !== instance.value!.name) await run(async () => void (instance.value = await instanceRename(id, name)));
   if (!refocus) return;
   await nextTick();
-  (renameButton.value?.$el as HTMLElement | undefined)?.focus();
+  moreButton()?.focus();
 }
 
 const exported = ref<string | null>(null);
@@ -403,8 +409,10 @@ onMounted(() => {
   panels().then((p) => (knownPanels.value = p), () => {});
   defaults().then((d) => (choices.value = d), () => {});
   allInstances().then((l) => (others.value = l.instances.filter((i) => i.id !== id && !isHorizon(i.loader))), () => {});
+  document.addEventListener("pointerdown", closeMoreOutside);
 });
 onUnmounted(() => {
+  document.removeEventListener("pointerdown", closeMoreOutside);
   lastPlayed.value = null;
   afterJoin.value = null;
   // Another instance's log, asked for from the status bar, stays asked for.
@@ -456,30 +464,25 @@ onUnmounted(() => {
         />
         <span class="text-[15px] text-(--muted)">MB</span>
       </div>
-      <AppButton v-if="instance.own_picture" variant="secondary" @click="removePicture">Remove picture</AppButton>
-      <AppButton ref="renameButton" variant="secondary" icon="pencil" aria-label="Rename" title="Rename" @click="editName" />
-      <AppButton
-        variant="secondary"
-        icon="copy"
-        :aria-label="copying ? 'Duplicating…' : 'Duplicate'"
-        title="Duplicate: a copy with its mods, configs and worlds"
-        :disabled="busy || isPlaying || copying"
-        @click="duplicate"
-      />
-      <AppButton v-if="ownVersion" variant="secondary" :aria-expanded="versionOpen" @click="toggleVersion">Change version</AppButton>
-      <AppButton v-if="packUrl" variant="secondary" icon="external" title="Open the modpack’s page in your browser" @click="run(() => openPage(packUrl!))">Pack page</AppButton>
       <AppButton variant="secondary" :aria-pressed="openLog === id" @click="openLog = openLog === id ? null : id">Log</AppButton>
       <AppButton variant="secondary" icon="folder" @click="run(() => openModsFolder(id, kind))">{{ words.title }} folder</AppButton>
-      <AppButton variant="secondary" icon="folder" @click="run(() => openGameFolder(id, 'screenshots'))">Screenshots</AppButton>
-      <AppButton
-        variant="secondary"
-        title="Export: a .mrpack file with the mods, packs and settings, without the worlds"
-        :disabled="exporting"
-        @click="exportFile"
-      >
-        Export
-      </AppButton>
-      <AppButton variant="danger" icon="trash" :disabled="busy" @click="deleting = true">Delete</AppButton>
+      <details ref="more" class="menu" @keydown.esc="closeMore(true)">
+        <summary class="btn has-icon" aria-label="More actions" title="More actions"><Icon name="more" /></summary>
+        <div class="menu-list" @click="closeMore(false)">
+          <button type="button" class="menu-item" @click="editName"><Icon name="pencil" />Rename</button>
+          <button type="button" class="menu-item" title="A copy with its mods, configs and worlds" :disabled="busy || isPlaying || copying" @click="duplicate">
+            <Icon name="copy" />{{ copying ? "Duplicating…" : "Duplicate" }}
+          </button>
+          <button v-if="ownVersion" type="button" class="menu-item" @click="toggleVersion"><Icon name="refresh" />Change version</button>
+          <button v-if="instance.own_picture" type="button" class="menu-item" @click="removePicture"><Icon name="close" />Remove picture</button>
+          <button v-if="packUrl" type="button" class="menu-item" @click="run(() => openPage(packUrl!))"><Icon name="external" />Modpack page</button>
+          <button type="button" class="menu-item" @click="run(() => openGameFolder(id, 'screenshots'))"><Icon name="folder" />Screenshots folder</button>
+          <button type="button" class="menu-item" title="A .mrpack file with the mods, packs and settings, without the worlds" :disabled="exporting" @click="exportFile">
+            <Icon name="upload" />Export
+          </button>
+          <button type="button" class="menu-item is-danger" :disabled="busy" @click="deleting = true"><Icon name="trash" />Delete</button>
+        </div>
+      </details>
       <AppButton variant="primary" icon="play" :disabled="play.disabled" :aria-label="play.aria" @click="launch">{{ play.label }}</AppButton>
     </template>
   </ViewHead>
