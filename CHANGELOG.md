@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- An instance made from a server gets the shader packs and resource packs that server has, and loses the ones the server takes away. This needs a panel from 1.9.17.
+
 ## [0.5.8] - 2026-12-26
 
 ### Added
