@@ -54,7 +54,7 @@ import VersionFields from "../components/VersionFields.vue";
 import WorldsCard from "../components/WorldsCard.vue";
 import ViewHead from "../components/ViewHead.vue";
 import { errorText, lastPlayedText, megabytes } from "../logic/format";
-import { dropInstance, isHorizon, loaderChoice, packPage, playButton } from "../logic/instances";
+import { dropInstance, isHorizon, loaderChoice, packPage, packText, playButton } from "../logic/instances";
 import { look } from "../logic/look";
 import { pictureFromFile } from "../logic/picture";
 import {
@@ -122,10 +122,8 @@ const filters = computed(() => [
   { value: "pack", label: `Pack ${counts.value.pack}` },
   { value: "own", label: `Own ${counts.value.own}` },
 ]);
-const packUrl = computed(() => {
-  const p = instance.value && instancePack(instance.value);
-  return p ? packPage(p) : null;
-});
+const modpack = computed(() => (instance.value ? instancePack(instance.value) : null));
+const packUrl = computed(() => (modpack.value ? packPage(modpack.value) : null));
 const memory = computed(() => instance.value?.memory_mb ?? choices.value?.default_memory_mb ?? null);
 // What the slider and the field show while one is being moved; saved on release.
 const memoryDraft = ref<number | null>(null);
@@ -450,20 +448,6 @@ onUnmounted(() => {
       </label>
     </template>
     <template v-if="instance && play" #actions>
-      <div v-if="!isHorizon(instance.loader)" class="flex items-center gap-2">
-        <label for="instance-memory" class="text-[15px] text-(--muted)">Memory</label>
-        <input
-          type="range" class="w-[140px] accent-(--primary)" aria-label="Memory slider" step="512"
-          :min="choices?.min_memory_mb" :max="choices?.max_memory_mb" :disabled="!choices || memoryDraft === null"
-          v-model.number="memoryDraft" @change="setMemory(memoryDraft)"
-        />
-        <input
-          id="instance-memory" type="number" class="input w-[96px]" step="512"
-          :min="choices?.min_memory_mb" :max="choices?.max_memory_mb" :disabled="!choices || memoryDraft === null"
-          :value="memoryDraft ?? ''" @change="typedMemory"
-        />
-        <span class="text-[15px] text-(--muted)">MB</span>
-      </div>
       <AppButton variant="secondary" :aria-pressed="openLog === id" @click="openLog = openLog === id ? null : id">Log</AppButton>
       <AppButton variant="secondary" icon="folder" @click="run(() => openModsFolder(id, kind))">{{ words.title }} folder</AppButton>
       <details ref="more" class="menu" @keydown.esc="closeMore(true)">
@@ -475,7 +459,6 @@ onUnmounted(() => {
           </button>
           <button v-if="ownVersion" type="button" class="menu-item" @click="toggleVersion"><Icon name="refresh" />Change version</button>
           <button v-if="instance.own_picture" type="button" class="menu-item" @click="removePicture"><Icon name="close" />Remove picture</button>
-          <button v-if="packUrl" type="button" class="menu-item" @click="run(() => openPage(packUrl!))"><Icon name="external" />Modpack page</button>
           <button type="button" class="menu-item" @click="run(() => openGameFolder(id, 'screenshots'))"><Icon name="folder" />Screenshots folder</button>
           <button type="button" class="menu-item" title="A .mrpack file with the mods, packs and settings, without the worlds" :disabled="exporting" @click="exportFile">
             <Icon name="upload" />Export
@@ -526,6 +509,32 @@ onUnmounted(() => {
         The last sync left one pack file out: <span class="mono font-bold">{{ skippedName(path) }}</span>. Your own file with the same name is in its place, and Portal never
         touches your files. Remove yours if you want the pack’s version.
       </Note>
+
+      <section v-if="modpack || !isHorizon(instance.loader)" class="card" aria-label="Modpack and memory">
+        <div class="card-body flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div v-if="modpack" class="flex min-w-0 items-center gap-2.5">
+            <Icon name="box" />
+            <span class="text-(--muted)">Modpack</span>
+            <span class="truncate font-bold">{{ packText(modpack) }}</span>
+            <AppButton v-if="packUrl" variant="secondary" size="small" icon="external" @click="run(() => openPage(packUrl!))">Open its page</AppButton>
+          </div>
+          <span class="flex-1" />
+          <div v-if="!isHorizon(instance.loader)" class="flex items-center gap-2.5">
+            <label for="instance-memory" class="text-(--muted)">Memory</label>
+            <input
+              type="range" class="w-[220px] accent-(--primary)" aria-label="Memory slider" step="512"
+              :min="choices?.min_memory_mb" :max="choices?.max_memory_mb" :disabled="!choices || memoryDraft === null"
+              v-model.number="memoryDraft" @change="setMemory(memoryDraft)"
+            />
+            <input
+              id="instance-memory" type="number" class="input w-[96px]" step="512"
+              :min="choices?.min_memory_mb" :max="choices?.max_memory_mb" :disabled="!choices || memoryDraft === null"
+              :value="memoryDraft ?? ''" @change="typedMemory"
+            />
+            <span class="text-(--muted)">MB</span>
+          </div>
+        </div>
+      </section>
 
       <section v-if="versionOpen && ownVersion" class="card" aria-labelledby="version-heading">
         <div class="card-head">

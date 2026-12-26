@@ -127,6 +127,17 @@ pub struct PackRef {
     pub version: String,
     #[serde(default)]
     pub version_name: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+impl PackRef {
+    // The catalogue's name for the version wins; the pack's own files fill in what is missing.
+    pub fn named(mut self, resolved: &crate::pack::PackInstall) -> PackRef {
+        self.name = resolved.name.clone().or(self.name);
+        self.version_name = self.version_name.or(resolved.version_name.clone());
+        self
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -668,7 +679,7 @@ mod tests {
     #[test]
     fn source_round_trips() {
         let (_t, p) = tmp();
-        let pack = PackRef { catalogue: "ftb".into(), project: "1".into(), version: "2".into(), version_name: None };
+        let pack = PackRef { catalogue: "ftb".into(), project: "1".into(), version: "2".into(), version_name: None, name: None };
         let source = Source::Server { panel: "p1".into(), server: "atm10".into(), pack: Some(pack) };
         let mut i = create(&p, "S", "1.21.1", None, source.clone()).unwrap();
         i.managed.push(ManagedFile { path: "mods/a.jar".into(), sha1: "ab".into() });

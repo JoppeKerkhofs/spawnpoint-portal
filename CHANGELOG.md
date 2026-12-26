@@ -8,13 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- An instance that comes from a modpack has a "Modpack page" entry in its menu, which opens the pack's page on Modrinth, CurseForge or FTB.
+- An instance's page has a bar under its name with its modpack: the pack's name, the version it is on, and a link to the pack's page on Modrinth, CurseForge or FTB. The list of instances shows the name and version too. An instance you already have gets them the next time it syncs or its pack is updated.
 
 ### Changed
 
-- The memory of an instance is set with a slider and a field in MB, up to all the memory your computer has. Before, 10 GB was the most you could pick.
+- The memory of an instance is set with a slider and a field in MB, in the bar under its name, up to all the memory your computer has. Before, 10 GB was the most you could pick.
 - Portal opens in a bigger window, and in a smaller one on a screen it wouldn't fit.
-- An instance's page keeps Log, the mods folder and Play in sight. Rename, Duplicate, Change version, Remove picture, the screenshots folder, Export and Delete moved into a menu behind the button with three dots.
+- The top of an instance's page keeps Log, the mods folder and Play in sight. Rename, Duplicate, Change version, Remove picture, the screenshots folder, Export and Delete moved into a menu behind the button with three dots.
 
 ## [0.5.6] - 2026-12-10
 

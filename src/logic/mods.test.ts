@@ -26,7 +26,7 @@ test('order, filter and counts', () => {
   expect(noModsText('xyz')).toBe('No mod matches “xyz”.'); expect(noModsText('')).toBe('No mods here.')
 })
 test('texts', () => {
-  expect(instanceSummary(homestead(), panels)).toBe('Minecraft 1.20.1 · Fabric 0.18.4 · Modrinth pack 1.3.7 · from Homestead on Joppe’s Spawnpoint')
+  expect(instanceSummary(homestead(), panels)).toBe('Minecraft 1.20.1 · Fabric 0.18.4 · from Homestead on Joppe’s Spawnpoint')
   expect(instanceSummary(inst(), panels)).toBe('Minecraft 1.20.1')
   expect(instancePack(inst())).toBeNull(); expect(packPage(instancePack(homestead())!)).toMatch(/^https:\/\/modrinth\.com\/project\/./)
   expect(packPage({ catalogue: 'curseforge', project: '925200', version: '1', version_name: null })).toBe('https://www.curseforge.com/projects/925200')

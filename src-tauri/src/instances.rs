@@ -278,7 +278,7 @@ pub async fn pack_install(
     picture: Option<String>,
 ) -> CmdResult<Instance> {
     let _claim = claim(&state.busy, &format!("pack:{project}"))?;
-    let pack = PackRef { catalogue, project, version, version_name };
+    let pack = PackRef { catalogue, project, version, version_name, name: None };
     let progress = numbered(play::SYNC_STAGES.to_vec(), forwarder(&app));
     Ok(pack::install_new(&state.client, &state.paths, &name, pack, picture, &progress).await?.0)
 }

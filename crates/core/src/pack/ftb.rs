@@ -13,6 +13,7 @@ use crate::{Error, Result};
 struct Version {
     status: Option<String>,
     message: Option<String>,
+    name: Option<String>,
     #[serde(default)]
     targets: Vec<Target>,
     #[serde(default)]
@@ -76,7 +77,7 @@ pub fn parse(json: &str) -> Result<PackInstall> {
         let hash = (!f.sha1.is_empty()).then(|| Hash::Sha1(f.sha1));
         files.push(Wanted { path: file_path(&f.path, &f.name), from, hash, size: f.size, force: false });
     }
-    Ok(PackInstall { minecraft, loader, files })
+    Ok(PackInstall { minecraft, loader, files, name: None, version_name: super::label(v.name) })
 }
 
 pub const API: &str = "https://api.feed-the-beast.com/v1/modpacks/public/modpack";
@@ -201,7 +202,10 @@ pub async fn resolve(client: &Client, pack: &str, version: &str) -> Result<PackI
         }
         other => other?.text().await?,
     };
-    parse(&body)
+    let mut install = parse(&body)?;
+    // The version knows its own name only; the pack's is one more question, and not worth failing over.
+    install.name = self::pack(client, API, pack).await.ok().and_then(|p| super::label(Some(p.name)));
+    Ok(install)
 }
 
 #[cfg(test)]

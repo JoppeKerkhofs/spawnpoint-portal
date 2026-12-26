@@ -10,11 +10,19 @@ pub mod curseforge;
 pub mod ftb;
 pub mod modrinth;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct PackInstall {
     pub minecraft: String,
     pub loader: Option<Loader>,
     pub files: Vec<Wanted>,
+    // What the pack calls itself and this version, where its own files say so.
+    pub name: Option<String>,
+    pub version_name: Option<String>,
+}
+
+// A name out of a pack's files: shown in the window, so never empty and never a wall of text.
+pub(crate) fn label(text: Option<String>) -> Option<String> {
+    text.map(|t| t.trim().chars().take(80).collect::<String>()).filter(|t| !t.is_empty())
 }
 
 pub(crate) use crate::paths::check_id;
@@ -70,6 +78,7 @@ pub async fn install_new(
     progress: &ProgressTx,
 ) -> Result<(Instance, Vec<Manual>)> {
     let resolved = resolve(client, paths, &pack).await?;
+    let pack = pack.named(&resolved);
     let finish = format!("install version {} of its pack over it to finish", pack.version);
     // Left empty until `install` has planned the sync: empty after a failure means nothing was written.
     let mut instance = instance::create(paths, name, "", None, Source::Pack { pack })?;
@@ -117,7 +126,7 @@ pub async fn update(
     };
     let pack = PackRef { version: version.into(), version_name, ..pack.clone() };
     let resolved = resolve(client, paths, &pack).await?;
-    instance.source = Source::Pack { pack };
+    instance.source = Source::Pack { pack: pack.named(&resolved) };
     let manual = install(client, paths, &mut instance, resolved, progress).await?;
     Ok((instance, manual))
 }
@@ -147,7 +156,7 @@ mod tests {
         inst.managed.push(ManagedFile { path: "mods/a.jar".into(), sha1: "x".into() });
         instance::save(&paths, &inst).unwrap();
         let bad = Wanted { path: "../x".into(), from: Origin::Bytes(vec![]), hash: None, size: None, force: false };
-        let pack = PackInstall { minecraft: "1.20.1".into(), loader: None, files: vec![bad] };
+        let pack = PackInstall { minecraft: "1.20.1".into(), files: vec![bad], ..Default::default() };
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         assert!(install(&crate::http_client(), &paths, &mut inst, pack, &tx).await.is_err());
         let saved = instance::load(&paths, "p").unwrap();
@@ -161,14 +170,14 @@ mod tests {
     async fn another_pack_version_copies_the_worlds_first_and_the_same_one_does_not() {
         let t = tmp_dir();
         let paths = Paths { root: t.join("root") };
-        let pack = |version: &str| Source::Pack { pack: PackRef { catalogue: "modrinth".into(), project: "p".into(), version: version.into(), version_name: None } };
+        let pack = |version: &str| Source::Pack { pack: PackRef { catalogue: "modrinth".into(), project: "p".into(), version: version.into(), version_name: None, name: None } };
         let mut inst = create(&paths, "W", "1.21.1", None, pack("v1")).unwrap();
         let level = instance::game_dir(&paths, "w").join("saves/Home/level.dat");
         std::fs::create_dir_all(level.parent().unwrap()).unwrap();
         std::fs::write(&level, "world").unwrap();
         let backups = paths.instances().join("w/world-backups");
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-        let same = || PackInstall { minecraft: "1.21.1".into(), loader: None, files: vec![] };
+        let same = || PackInstall { minecraft: "1.21.1".into(), ..Default::default() };
 
         install(&crate::http_client(), &paths, &mut inst, same(), &tx).await.unwrap();
         assert!(!backups.exists());
@@ -208,7 +217,7 @@ mod tests {
         let mut inst = create(&paths, "F", "", None, Source::Manual).unwrap();
         let before = std::fs::read(paths.instances().join("f/instance.json")).unwrap();
         let forge = Some(Loader::parse("forge:7.8.1.738").unwrap());
-        let pack = PackInstall { minecraft: "1.5.2".into(), loader: forge, files: vec![] };
+        let pack = PackInstall { minecraft: "1.5.2".into(), loader: forge, ..Default::default() };
         let dead = reqwest::Client::builder().proxy(reqwest::Proxy::all("http://127.0.0.1:1").unwrap()).build().unwrap();
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         assert!(install(&dead, &paths, &mut inst, pack, &tx).await.is_err());
@@ -223,7 +232,7 @@ mod tests {
         let mut inst = create(&paths, "L", "1.21.1", None, Source::Manual).unwrap();
         let before = std::fs::read(paths.instances().join("l/instance.json")).unwrap();
         let _held = instance::lock(&inst.id).unwrap();
-        let pack = PackInstall { minecraft: "1.20.1".into(), loader: None, files: vec![] };
+        let pack = PackInstall { minecraft: "1.20.1".into(), ..Default::default() };
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         let r = install(&crate::http_client(), &paths, &mut inst, pack, &tx).await;
         assert!(matches!(r, Err(Error::Busy(_))));

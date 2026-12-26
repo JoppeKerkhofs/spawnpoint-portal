@@ -47,7 +47,10 @@ export const packPage = (p: PackRef): string | null =>
     ftb: `https://www.feed-the-beast.com/modpacks/${p.project}`,
   })[p.catalogue] ?? null;
 
-export const packText = (p: PackRef): string => `${catalogueName(p.catalogue)} pack${p.version_name ? ` ${p.version_name}` : ""}`;
+export const packText = (p: PackRef): string => {
+  const version = p.version_name ? ` ${p.version_name}` : "";
+  return p.name ? `${p.name}${version} (${catalogueName(p.catalogue)})` : `${catalogueName(p.catalogue)} pack${version}`;
+};
 
 export function sourceText(i: Instance, panels: Panel[]): string {
   const s = i.source;

@@ -1,6 +1,6 @@
 import type { ContentKind, Instance, InstalledMod, Loader, ModFile, ModInstall, PackRef, Panel } from "../api";
 import { count, minecraftText } from "./format";
-import { isHorizon, loaderText, packText } from "./instances";
+import { isHorizon, loaderText } from "./instances";
 import { loaderName } from "./servers";
 
 export type ModFilter = "all" | "pack" | "own";
@@ -31,13 +31,12 @@ export const noModsText = (q: string, kind: ContentKind = "mod"): string =>
 
 export const instancePack = (i: Instance): PackRef | null => (i.source.kind === "manual" ? null : i.source.pack);
 
+// Without the modpack: that has a line of its own on the instance's page.
 export function instanceSummary(i: Instance, panels: Panel[]): string {
   const s = i.source;
-  const pack = instancePack(i);
   return [
     minecraftText(i.minecraft),
     i.loader && loaderText(i.loader),
-    pack && packText(pack),
     s.kind === "server" && `from ${i.name} on ${panels.find((p) => p.id === s.panel)?.name ?? s.panel}`,
   ]
     .filter(Boolean)

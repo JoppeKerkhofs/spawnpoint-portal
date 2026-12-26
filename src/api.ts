@@ -20,6 +20,7 @@ export interface PackRef {
   project: string;
   version: string;
   version_name: string | null;
+  name?: string | null;
 }
 
 export type Source =
