@@ -330,7 +330,9 @@ pub fn back_up_worlds(paths: &Paths, id: &str, version: &str) -> Result<Option<P
     let name: String = version.chars().take(60).map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '-' }).collect();
     let name = name.trim_matches('.');
     let all = dir(paths, id).join("world-backups");
-    let to = all.join(if name.is_empty() { "pack" } else { name });
+    // The name comes from a pack or a panel: it never gets the folder of the player's own copies, which this would replace.
+    let reserved = name.is_empty() || name.eq_ignore_ascii_case(crate::worlds::BY_HAND);
+    let to = all.join(if reserved { "pack" } else { name });
     let part = all.join(".part");
     let _ = std::fs::remove_dir_all(&part);
     copy_dir(&saves, &part)?;
@@ -749,6 +751,21 @@ mod tests {
         assert!(set_memory(&p, "m", MIN_MEMORY_MB - 1).is_err());
         assert!(set_memory(&p, "m", max_memory_mb() + 1).is_err());
         assert_eq!(load(&p, "m").unwrap().memory_mb, Some(max_memory_mb()));
+    }
+
+    #[test]
+    fn a_pack_version_never_takes_the_folder_of_the_copies_by_hand() {
+        let (_t, p) = tmp();
+        create(&p, "M", "1.21.1", None, Source::Manual).unwrap();
+        let level = game_dir(&p, "m").join("saves/Home/level.dat");
+        std::fs::create_dir_all(level.parent().unwrap()).unwrap();
+        std::fs::write(&level, "x").unwrap();
+        let mine = dir(&p, "m").join("world-backups").join(crate::worlds::BY_HAND).join("set/Home/level.dat");
+        std::fs::create_dir_all(mine.parent().unwrap()).unwrap();
+        std::fs::write(&mine, "mine").unwrap();
+        let to = back_up_worlds(&p, "m", "By-Hand").unwrap().unwrap();
+        assert!(to.ends_with("pack") && to.join("Home/level.dat").exists());
+        assert_eq!(std::fs::read_to_string(&mine).unwrap(), "mine");
     }
 
     #[test]

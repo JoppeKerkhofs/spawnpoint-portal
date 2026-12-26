@@ -10,6 +10,9 @@ use crate::paths::check_relative;
 use crate::{Error, Paths, Result};
 
 pub const DEFAULT_MEMORY_MB: u32 = 4096;
+// The game's own 854 by 480 is small on a screen of today.
+// ponytail: one size for every screen; a setting, or a share of the monitor, when that falls short.
+const GAME_WINDOW: (u32, u32) = (1280, 720);
 const QUICK_PLAY: &str = "is_quick_play_multiplayer";
 
 // No Debug or Serialize: the access token must not reach a log or the window.
@@ -208,6 +211,10 @@ pub fn arguments_on(platform: &Platform, paths: &Paths, version: &VersionJson, o
     out.push(version.main_class.clone());
     expand(platform, &args.game, &features, &vars, &mut out);
     let named = args.game.iter().any(|a| matches!(a, Argument::Plain(s) if s == "--username"));
+    // Only a game that reads named arguments, and only when the version asked for no size itself.
+    if named && !out.iter().any(|a| a == "--width") {
+        out.extend(["--width".into(), GAME_WINDOW.0.to_string(), "--height".into(), GAME_WINDOW.1.to_string()]);
+    }
     if let (Some(host), false, true) = (&opts.server, quick_play, named) {
         out.extend(["--server".into(), host.clone(), "--port".into(), "25565".into()]);
     }
@@ -333,7 +340,9 @@ mod tests {
         assert_eq!(after(&a, "--gameDir"), r"C:\games\my instance");
         assert_eq!(after(&a, "--assetIndex"), v("1.21.1").assets.unwrap());
         assert!(!a.iter().any(|x| x.contains("${")));
-        assert!(!a.iter().any(|x| x == "--demo" || x == "--width" || x.starts_with("--quickPlay")));
+        assert!(!a.iter().any(|x| x == "--demo" || x.starts_with("--quickPlay")));
+        assert_eq!((after(&a, "--width"), after(&a, "--height")), ("1280", "720"));
+        assert_eq!(a.iter().filter(|x| *x == "--width").count(), 1);
         assert!(a.iter().any(|x| x.starts_with("-Dlog4j.configurationFile=")));
     }
 
