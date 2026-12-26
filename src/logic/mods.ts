@@ -59,9 +59,11 @@ export function deleteBody(i: Instance, mods: ModFile[] | null): string {
   return `This removes the whole instance folder: ${what}, its configs, and its saved worlds. It can’t be undone.${again}`;
 }
 
-// The core's choices, plus a stored value outside them so the select never shows a wrong one.
-export const memoryOptions = (choices: number[], current: number): number[] =>
-  [...new Set([...choices, current])].sort((a, b) => a - b);
+// The MB that was typed, within what the machine has; null when it isn't a number.
+export const memoryFromText = (text: string, min: number, max: number): number | null => {
+  const mb = Number(text);
+  return text.trim() === "" || !Number.isFinite(mb) ? null : Math.min(max, Math.max(min, Math.round(mb)));
+};
 
 export type ResultControl = "install" | "pack" | "installed" | "update" | "disabled";
 

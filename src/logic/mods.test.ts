@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Instance, InstalledMod, ModFile, Source } from "../api";
 import { memoryLabel } from "./format";
-import { browseNote, deleteBody, downloadsText, filterMods, handHeading, instanceSummary, isHttps, installedSentence, memoryOptions, modCounts, modsText, noModsText, noResultsText, orderMods, resultControl, skippedName, updatableMod, modIcon, modPage } from "./mods";
+import { browseNote, deleteBody, downloadsText, filterMods, handHeading, instanceSummary, isHttps, installedSentence, memoryFromText, modCounts, modsText, noModsText, noResultsText, orderMods, resultControl, skippedName, updatableMod, modIcon, modPage } from "./mods";
 
 const m = (name: string, managed: boolean): ModFile => ({ name, size: 1, managed });
 const inst = (extra: Partial<Instance> = {}): Instance => ({
@@ -39,8 +39,9 @@ test('delete body without a loaded list', () => {
 test('links and memory', () => {
   expect(isHttps('https://www.curseforge.com/x')).toBe(true); expect(isHttps('http://x')).toBe(false); expect(isHttps('javascript:alert(1)')).toBe(false); expect(isHttps('')).toBe(false)
   expect(memoryLabel(4096)).toBe('4 GB'); expect(memoryLabel(10240)).toBe('10 GB'); expect(memoryLabel(1536)).toBe('1.5 GB')
-  expect(memoryOptions([4096, 6144, 8192, 10240], 6144)).toEqual([4096, 6144, 8192, 10240])
-  expect(memoryOptions([4096, 6144], 5120)).toEqual([4096, 5120, 6144])
+  expect(memoryFromText('12288', 1024, 32768)).toBe(12288); expect(memoryFromText('2560.4', 1024, 32768)).toBe(2560)
+  expect(memoryFromText('64000', 1024, 32768)).toBe(32768); expect(memoryFromText('0', 1024, 32768)).toBe(1024)
+  expect(memoryFromText('', 1024, 32768)).toBeNull(); expect(memoryFromText('lots', 1024, 32768)).toBeNull()
 })
 
 const im = (extra: Partial<InstalledMod>): InstalledMod => ({ file: 'a.jar', managed: false, project: 'P1', title: 'Sodium', icon: null, update: false, disabled: false, ...extra })

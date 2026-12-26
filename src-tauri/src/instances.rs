@@ -20,12 +20,13 @@ pub struct GameExited {
 
 #[derive(Debug, Serialize)]
 pub struct Defaults {
-    pub memory_choices_mb: Vec<u32>,
+    pub min_memory_mb: u32,
+    pub max_memory_mb: u32,
     pub default_memory_mb: u32,
 }
 
 fn defaults_value() -> Defaults {
-    Defaults { memory_choices_mb: instance::MEMORY_CHOICES_MB.to_vec(), default_memory_mb: DEFAULT_MEMORY_MB }
+    Defaults { min_memory_mb: instance::MIN_MEMORY_MB, max_memory_mb: instance::max_memory_mb(), default_memory_mb: DEFAULT_MEMORY_MB }
 }
 
 #[tauri::command]
@@ -384,7 +385,7 @@ mod tests {
     #[test]
     fn defaults_come_from_the_core() {
         let v = serde_json::to_value(defaults_value()).unwrap();
-        assert_eq!(v, serde_json::json!({ "memory_choices_mb": [4096, 6144, 8192, 10240], "default_memory_mb": 4096 }));
+        assert_eq!(v, serde_json::json!({ "min_memory_mb": 1024, "max_memory_mb": instance::max_memory_mb(), "default_memory_mb": 4096 }));
     }
 
     #[test]

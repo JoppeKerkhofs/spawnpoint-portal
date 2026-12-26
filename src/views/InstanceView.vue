@@ -48,7 +48,7 @@ import Picture from "../components/Picture.vue";
 import Tile from "../components/Tile.vue";
 import VersionFields from "../components/VersionFields.vue";
 import ViewHead from "../components/ViewHead.vue";
-import { errorText, lastPlayedText, megabytes, memoryLabel } from "../logic/format";
+import { errorText, lastPlayedText, megabytes } from "../logic/format";
 import { dropInstance, isHorizon, loaderChoice, playButton } from "../logic/instances";
 import { look } from "../logic/look";
 import { pictureFromFile } from "../logic/picture";
@@ -61,7 +61,7 @@ import {
   instanceSummary,
   isHttps,
   kindWords,
-  memoryOptions,
+  memoryFromText,
   modCounts,
   modsText,
   noModsText,
@@ -114,7 +114,9 @@ const filters = computed(() => [
   { value: "own", label: `Own ${counts.value.own}` },
 ]);
 const memory = computed(() => instance.value?.memory_mb ?? choices.value?.default_memory_mb ?? null);
-const memoryChoices = computed(() => (memory.value === null ? [] : memoryOptions(choices.value?.memory_choices_mb ?? [], memory.value)));
+// What the slider and the field show while one is being moved; saved on release.
+const memoryDraft = ref<number | null>(null);
+watch(memory, (mb) => (memoryDraft.value = mb), { immediate: true });
 
 async function loadInstance() {
   try {
@@ -257,15 +259,23 @@ async function closeBrowser() {
 
 const fail = (e: unknown) => (actionError.value = e as CommandError);
 
-async function setMemory(event: Event) {
-  const select = event.target as HTMLSelectElement;
+async function setMemory(mb: number | null) {
+  if (mb === null || mb === memory.value) return void (memoryDraft.value = memory.value);
+  memoryDraft.value = mb;
   actionError.value = null;
   try {
-    instance.value = await instanceSetMemory(id, Number(select.value));
+    instance.value = await instanceSetMemory(id, mb);
   } catch (e) {
     fail(e);
-    select.value = String(memory.value);
+    memoryDraft.value = memory.value;
   }
+}
+async function typedMemory(event: Event) {
+  const input = event.target as HTMLInputElement;
+  if (!choices.value) return;
+  await setMemory(memoryFromText(input.value, choices.value.min_memory_mb, choices.value.max_memory_mb));
+  // The draft may not have changed, and then Vue leaves what was typed standing.
+  input.value = String(memoryDraft.value ?? "");
 }
 
 const javaArgs = ref("");
@@ -401,9 +411,17 @@ onUnmounted(() => {
     <template v-if="instance && play" #actions>
       <div v-if="!isHorizon(instance.loader)" class="flex items-center gap-2">
         <label for="instance-memory" class="text-[15px] text-(--muted)">Memory</label>
-        <select id="instance-memory" class="select w-[92px]" :value="memory ?? ''" :disabled="memory === null" @change="setMemory">
-          <option v-for="mb in memoryChoices" :key="mb" :value="mb">{{ memoryLabel(mb) }}</option>
-        </select>
+        <input
+          type="range" class="w-[140px] accent-(--primary)" aria-label="Memory slider" step="512"
+          :min="choices?.min_memory_mb" :max="choices?.max_memory_mb" :disabled="!choices || memoryDraft === null"
+          v-model.number="memoryDraft" @change="setMemory(memoryDraft)"
+        />
+        <input
+          id="instance-memory" type="number" class="input w-[96px]" step="512"
+          :min="choices?.min_memory_mb" :max="choices?.max_memory_mb" :disabled="!choices || memoryDraft === null"
+          :value="memoryDraft ?? ''" @change="typedMemory"
+        />
+        <span class="text-[15px] text-(--muted)">MB</span>
       </div>
       <AppButton v-if="instance.own_picture" variant="secondary" @click="removePicture">Remove picture</AppButton>
       <AppButton ref="renameButton" variant="secondary" icon="pencil" aria-label="Rename" title="Rename" @click="editName" />

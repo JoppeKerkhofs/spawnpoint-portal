@@ -57,7 +57,16 @@ pub enum Kind {
     Shader,
 }
 
-pub const MEMORY_CHOICES_MB: [u32; 4] = [4096, 6144, 8192, 10240];
+pub const MIN_MEMORY_MB: u32 = 1024;
+
+// All the RAM in this machine; the default where it can't be read, so the slider still has a range.
+pub fn max_memory_mb() -> u32 {
+    let total = sysinfo::System::new().map_or(0, |mut system| {
+        system.refresh_memory();
+        system.total_memory()
+    });
+    ((total / (1024 * 1024)) as u32).max(DEFAULT_MEMORY_MB)
+}
 
 impl Instance {
     pub fn memory_mb(&self) -> u32 {
@@ -242,8 +251,9 @@ pub fn update(paths: &Paths, id: &str, change: impl FnOnce(&mut Instance)) -> Re
 }
 
 pub fn set_memory(paths: &Paths, id: &str, mb: u32) -> Result<Instance> {
-    if !MEMORY_CHOICES_MB.contains(&mb) {
-        return Err(Error::Other(format!("{mb} MB is not one of the memory choices")));
+    let max = max_memory_mb();
+    if !(MIN_MEMORY_MB..=max).contains(&mb) {
+        return Err(Error::Other(format!("{mb} MB is not between {MIN_MEMORY_MB} MB and the {max} MB this computer has")));
     }
     update(paths, id, |i| i.memory_mb = Some(mb))
 }
@@ -717,13 +727,15 @@ mod tests {
     }
 
     #[test]
-    fn memory_is_one_of_the_choices() {
+    fn memory_is_within_what_the_machine_has() {
         let (_t, p) = tmp();
         let i = create(&p, "M", "1.21.1", None, Source::Manual).unwrap();
         assert_eq!(i.memory_mb(), 4096);
-        assert_eq!(set_memory(&p, "m", 6144).unwrap().memory_mb(), 6144);
-        assert!(set_memory(&p, "m", 5000).is_err());
-        assert_eq!(load(&p, "m").unwrap().memory_mb, Some(6144));
+        assert_eq!(set_memory(&p, "m", 3000).unwrap().memory_mb(), 3000);
+        assert_eq!(set_memory(&p, "m", max_memory_mb()).unwrap().memory_mb(), max_memory_mb());
+        assert!(set_memory(&p, "m", MIN_MEMORY_MB - 1).is_err());
+        assert!(set_memory(&p, "m", max_memory_mb() + 1).is_err());
+        assert_eq!(load(&p, "m").unwrap().memory_mb, Some(max_memory_mb()));
     }
 
     #[test]
@@ -764,13 +776,13 @@ mod tests {
     fn a_sync_keeps_memory_and_play_set_meanwhile() {
         let (_t, p) = tmp();
         let mut stale = create(&p, "M", "1.21.1", None, Source::Manual).unwrap();
-        set_memory(&p, "m", 8192).unwrap();
+        set_memory(&p, "m", 2048).unwrap();
         record_played(&p, "m", 10, 20).unwrap();
         stale.minecraft = "1.20.1".into();
         save_synced(&p, &mut stale).unwrap();
-        assert_eq!((stale.memory_mb, stale.last_played.as_ref().map(|l| l.seconds)), (Some(8192), Some(20)));
+        assert_eq!((stale.memory_mb, stale.last_played.as_ref().map(|l| l.seconds)), (Some(2048), Some(20)));
         let now = load(&p, "m").unwrap();
-        assert_eq!((now.minecraft.as_str(), now.memory_mb, now.last_played.map(|l| l.seconds)), ("1.20.1", Some(8192), Some(20)));
+        assert_eq!((now.minecraft.as_str(), now.memory_mb, now.last_played.map(|l| l.seconds)), ("1.20.1", Some(2048), Some(20)));
     }
 
     #[test]
@@ -891,7 +903,7 @@ mod tests {
                 }
             });
             let writers = [
-                s.spawn(|| (1..=300).for_each(|n| { set_memory(&p, "m", MEMORY_CHOICES_MB[n % 4]).unwrap(); })),
+                s.spawn(|| (1..=300).for_each(|n| { set_memory(&p, "m", 1024 + (n % 4) as u32 * 512).unwrap(); })),
                 s.spawn(|| (1..=300).for_each(|n| { record_played(&p, "m", n, 0).unwrap(); })),
                 s.spawn(|| (1..=300).for_each(|_| { check_manual(&p, "m").unwrap(); })),
                 s.spawn(|| (1..=300).for_each(|_| { check_manual(&p, "m").unwrap(); })),
@@ -905,7 +917,7 @@ mod tests {
             observer.join().unwrap();
         });
         let end = load(&p, "m").unwrap();
-        assert_eq!((end.memory_mb, end.last_played.map(|l| l.started_at), end.managed), (Some(MEMORY_CHOICES_MB[0]), Some(300), managed(300)));
+        assert_eq!((end.memory_mb, end.last_played.map(|l| l.started_at), end.managed), (Some(1024), Some(300), managed(300)));
     }
 
     #[test]

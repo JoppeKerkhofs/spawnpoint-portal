@@ -169,7 +169,8 @@ export interface Joined {
 
 export const join = (panelId: string, slug: string) => invoke<Joined>("join", { panelId, slug });
 export interface Defaults {
-  memory_choices_mb: number[];
+  min_memory_mb: number;
+  max_memory_mb: number;
   default_memory_mb: number;
 }
 
