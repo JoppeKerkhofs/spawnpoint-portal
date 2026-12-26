@@ -32,6 +32,7 @@ export interface Manual {
   path: string;
   name: string;
   page: string;
+  sha1: string | null;
 }
 
 export interface Loader {

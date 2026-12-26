@@ -45,6 +45,9 @@ pub struct Manual {
     pub path: String,
     pub name: String,
     pub page: String,
+    // By this a file the player downloaded is known to be the right one; without it nothing is taken.
+    #[serde(default)]
+    pub sha1: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -123,7 +126,13 @@ pub fn plan_with(game_dir: &Path, managed: &[ManagedFile], wanted: Vec<Wanted>, 
         let full = game_dir.join(&w.path);
         if !full.exists() {
             match w.from {
-                Origin::Manual { name, page } => out.manual.push(Manual { path: w.path, name, page }),
+                Origin::Manual { name, page } => {
+                    let sha1 = match w.hash {
+                        Some(Hash::Sha1(h)) => Some(h),
+                        _ => None,
+                    };
+                    out.manual.push(Manual { path: w.path, name, page, sha1 })
+                }
                 _ => out.write.push(w),
             }
             continue;
@@ -583,7 +592,7 @@ mod tests {
             ],
             delete: vec![m("old/old.jar", b"old")],
             managed: vec![],
-            manual: vec![Manual { path: "m".into(), name: "M".into(), page: String::new() }],
+            manual: vec![Manual { path: "m".into(), name: "M".into(), page: String::new(), sha1: None }],
             replaces: Default::default(),
             skipped: vec![],
         };
@@ -782,7 +791,7 @@ mod tests {
     async fn apply_keeps_hand_files_and_skips_in_the_instance() {
         let (_t, paths, mut inst) = setup();
         let plan = SyncPlan {
-            manual: vec![Manual { path: "mods/h.jar".into(), name: "H".into(), page: "p".into() }],
+            manual: vec![Manual { path: "mods/h.jar".into(), name: "H".into(), page: "p".into(), sha1: None }],
             skipped: vec!["mods/own.jar".into()],
             ..Default::default()
         };
@@ -798,7 +807,7 @@ mod tests {
         let (bad, _) = serve(404, b"").await;
         let plan = SyncPlan {
             write: vec![url_w("mods/bad.jar", &bad, b"bad")],
-            manual: vec![Manual { path: "h".into(), name: "H".into(), page: String::new() }],
+            manual: vec![Manual { path: "h".into(), name: "H".into(), page: String::new(), sha1: None }],
             skipped: vec!["own".into()],
             ..Default::default()
         };

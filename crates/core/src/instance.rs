@@ -384,8 +384,8 @@ pub fn check_manual(paths: &Paths, id: &str, downloads: Option<&Path>) -> Result
         i.manual.retain(|m| {
             safe_path(&m.path).is_ok_and(|p| {
                 let to = game.join(&p);
-                if let (false, Some(from)) = (to.exists(), downloads.zip(to.file_name()).map(|(d, name)| d.join(name))) {
-                    take_download(&from, &to);
+                if let (false, Some(from), Some(sha1)) = (to.exists(), downloads.zip(to.file_name()).map(|(d, name)| d.join(name)), &m.sha1) {
+                    take_download(&from, &to, sha1);
                 }
                 !to.exists()
             })
@@ -393,9 +393,11 @@ pub fn check_manual(paths: &Paths, id: &str, downloads: Option<&Path>) -> Result
     })
 }
 
+// Only a file that is the right one by its fingerprint.
 // ponytail: the exact name only; a browser's "name (1).jar" stays where it is.
-fn take_download(from: &Path, to: &Path) {
-    if !from.symlink_metadata().is_ok_and(|m| m.is_file()) {
+fn take_download(from: &Path, to: &Path, sha1: &str) {
+    let right = || crate::download::sha1_file(from).is_ok_and(|h| h.eq_ignore_ascii_case(sha1));
+    if !from.symlink_metadata().is_ok_and(|m| m.is_file()) || !right() {
         return;
     }
     let _ = to.parent().map(std::fs::create_dir_all);
@@ -924,7 +926,7 @@ mod tests {
     fn check_manual_drops_files_that_arrived() {
         let (_t, p) = tmp();
         create(&p, "M", "1.21.1", None, Source::Manual).unwrap();
-        let hand = |path: &str| Manual { path: path.into(), name: "x".into(), page: String::new() };
+        let hand = |path: &str| Manual { path: path.into(), name: "x".into(), page: String::new(), sha1: None };
         update(&p, "m", |i| i.manual = vec![hand("mods/a.jar"), hand("mods/b.jar")]).unwrap();
         std::fs::write(game_dir(&p, "m").join("mods/a.jar"), b"x").unwrap();
         let i = check_manual(&p, "m", None).unwrap();
@@ -934,8 +936,15 @@ mod tests {
         let downloads = game_dir(&p, "m").join("downloads");
         std::fs::create_dir_all(&downloads).unwrap();
         std::fs::write(downloads.join("b.jar"), b"got").unwrap();
-        update(&p, "m", |i| i.manual.push(hand("resourcepacks/c.zip"))).unwrap();
-        assert_eq!(check_manual(&p, "m", Some(&downloads)).unwrap().manual, vec![hand("resourcepacks/c.zip")]);
+        std::fs::write(downloads.join("c.zip"), b"another file").unwrap();
+        let sha1 = crate::download::sha1_file(&downloads.join("b.jar")).unwrap().to_uppercase();
+        let known = |path: &str| Manual { sha1: Some(sha1.clone()), ..hand(path) };
+        // A file is only taken when it is known by its fingerprint to be the right one.
+        update(&p, "m", |i| i.manual.push(known("resourcepacks/c.zip"))).unwrap();
+        assert_eq!(check_manual(&p, "m", Some(&downloads)).unwrap().manual, vec![hand("mods/b.jar"), known("resourcepacks/c.zip")]);
+        update(&p, "m", |i| i.manual[0] = known("mods/b.jar")).unwrap();
+        assert_eq!(check_manual(&p, "m", Some(&downloads)).unwrap().manual, vec![known("resourcepacks/c.zip")]);
+        assert!(downloads.join("c.zip").exists());
         assert_eq!(std::fs::read(game_dir(&p, "m").join("mods/b.jar")).unwrap(), b"got");
         assert!(!downloads.join("b.jar").exists());
     }
@@ -1001,7 +1010,7 @@ mod tests {
     fn check_manual_drops_unsafe_paths() {
         let (_t, p) = tmp();
         create(&p, "M", "1.21.1", None, Source::Manual).unwrap();
-        let hand = |path: &str| Manual { path: path.into(), name: "x".into(), page: String::new() };
+        let hand = |path: &str| Manual { path: path.into(), name: "x".into(), page: String::new(), sha1: None };
         update(&p, "m", |i| i.manual = vec![hand("../nothing-here"), hand("mods/b.jar")]).unwrap();
         assert_eq!(check_manual(&p, "m", None).unwrap().manual, vec![hand("mods/b.jar")]);
     }

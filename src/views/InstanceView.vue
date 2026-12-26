@@ -223,6 +223,21 @@ const closeMoreOutside = (e: Event) => !more.value?.contains(e.target as Node) &
 const copying = ref(false);
 const version = ref("");
 const loader = ref("none");
+// Dismissed until a sync leaves a file alone that was not in the list then.
+const skippedKey = `skipped-seen:${id}`;
+const skippedSeen = ref<string[]>([]);
+try {
+  const saved: unknown = JSON.parse(localStorage.getItem(skippedKey) ?? "[]");
+  if (Array.isArray(saved)) skippedSeen.value = saved;
+} catch {
+  // An unreadable note of what was seen shows the list again.
+}
+const skippedNew = computed(() => (instance.value?.skipped ?? []).some((p) => !skippedSeen.value.includes(p)));
+function dismissSkipped() {
+  skippedSeen.value = instance.value?.skipped ?? [];
+  localStorage.setItem(skippedKey, JSON.stringify(skippedSeen.value));
+}
+
 const handPages = computed(() => (instance.value?.manual ?? []).map((f) => f.page).filter(isHttps));
 async function openHandPages() {
   for (const page of handPages.value) await openPage(page);
@@ -474,8 +489,8 @@ onUnmounted(() => {
           <div>
             <h2 id="hand-heading" class="m-0 text-base font-bold">{{ handHeading(instance.manual.length) }}</h2>
             <div>
-              Its author doesn’t allow launchers to download it. Download it in your browser, then press Check again: Portal takes it from your Downloads folder and
-              puts it where it belongs. A file you saved somewhere else goes into the folder named beside it.
+              Its author doesn’t allow launchers to download it. Download it in your browser, then press Check again: Portal takes a file it recognises from your
+              Downloads folder and puts it where it belongs. Any other file goes into the folder named beside it.
             </div>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -500,7 +515,8 @@ onUnmounted(() => {
 
       <Note v-if="modsNote" :kind="modsNote.kind" role="status">{{ modsNote.text }}</Note>
 
-      <Note v-if="instance.skipped.length" kind="info" role="note" aria-label="Skipped files">
+      <Note v-if="skippedNew" kind="info" role="note" aria-label="Skipped files">
+        <AppButton class="float-right ml-2" variant="secondary" size="small" @click="dismissSkipped">Dismiss</AppButton>
         <details>
           <summary class="cursor-pointer">{{ skippedHeading(instance.skipped.length) }}</summary>
           <p class="mt-2">Portal never touches your files. Remove yours if you want the pack’s version.</p>

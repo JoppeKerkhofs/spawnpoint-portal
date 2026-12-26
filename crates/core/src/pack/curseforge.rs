@@ -4,7 +4,7 @@ use std::path::Path;
 use serde::Deserialize;
 
 use super::PackInstall;
-use crate::download::{Download, blocking, fetch};
+use crate::download::{Download, Hash, blocking, fetch};
 use crate::loader::{Loader, LoaderKind};
 use crate::instance::PackRef;
 use crate::mods::{Found, Hit};
@@ -97,12 +97,17 @@ pub(crate) fn wanted(manifest: &Manifest, files: &[PackFile], archive: &Path) ->
         } else {
             return Err(Error::Other(format!("do not know where to put {}", f.name)));
         };
+        let mut hash = None;
         let from = match &f.url {
             Some(url) if url.starts_with("https://") => Origin::Url(url.clone()),
             Some(_) => return Err(Error::Other(format!("the panel lists a download that is not https: {}", f.name))),
-            None => Origin::Manual { name: f.name.clone(), page: download_page(f.project, f.file) },
+            None => {
+                // ponytail: only for a file fetched by hand; give it to every file to check the launcher's own downloads too.
+                hash = f.sha1.clone().filter(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit())).map(Hash::Sha1);
+                Origin::Manual { name: f.name.clone(), page: download_page(f.project, f.file) }
+            }
         };
-        out.push(Wanted { path: format!("{folder}/{}", f.name), from, hash: None, size: None, force: false });
+        out.push(Wanted { path: format!("{folder}/{}", f.name), from, hash, size: None, force: false });
     }
     let mut zip = zip::ZipArchive::new(std::fs::File::open(archive)?)?;
     for i in 0..zip.len() {
@@ -240,7 +245,7 @@ mod tests {
     }
 
     fn pf(name: &str, url: Option<&str>, page: Option<&str>) -> PackFile {
-        PackFile { project: 1, file: 2, name: name.into(), url: url.map(Into::into), page: page.map(Into::into) }
+        PackFile { project: 1, file: 2, name: name.into(), url: url.map(Into::into), page: page.map(Into::into), sha1: Some("AB".repeat(20)) }
     }
 
     fn archive(entries: &[(&str, &str)]) -> (crate::download::testing::Tmp, std::path::PathBuf) {
@@ -267,6 +272,8 @@ mod tests {
         let get = |path: &str| p.files.iter().find(|f| f.path == path).unwrap_or_else(|| panic!("{path}"));
         assert!(matches!(&get("mods/a.jar").from, Origin::Url(u) if u == "https://cdn/a.jar"));
         assert!(matches!(&get("mods/b.jar").from, Origin::Manual { name, page: pg } if name == "b.jar" && pg == page));
+        assert!(matches!(&get("mods/b.jar").hash, Some(Hash::Sha1(h)) if *h == "AB".repeat(20)));
+        assert!(get("mods/a.jar").hash.is_none());
         assert!(matches!(&get("resourcepacks/pack.zip").from, Origin::Url(_)));
         assert!(matches!(&get("config/x.toml").from, Origin::Bytes(b) if b == b"x"));
         assert_eq!(p.files.len(), 4);

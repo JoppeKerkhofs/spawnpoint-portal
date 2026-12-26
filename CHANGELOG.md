@@ -14,8 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- A file a pack may not download for you opens as the download itself in your browser, where it opened a page with a download button. One button at the top of the list starts all of them, every file says which folder it belongs in, and Check again takes the files from your Downloads folder and puts them there. The files of an instance you already have follow after its next sync.
-- The files a sync left alone because your own are in their place are one closed line on an instance's page that opens into the list, where every file had its own notice.
+- A file a pack may not download for you opens as the download itself in your browser, where it opened a page with a download button. One button at the top of the list starts all of them, every file says which folder it belongs in, and Check again takes the files it recognises from your Downloads folder and puts them there. For a CurseForge pack that needs a panel from 1.9.18. The files of an instance you already have follow after its next sync.
+- The files a sync left alone because your own are in their place are one closed line on an instance's page that opens into the list, where every file had its own notice. Dismiss hides it until a sync leaves another file alone.
 
 ## [0.5.8] - 2026-12-26
 
