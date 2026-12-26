@@ -372,8 +372,8 @@ pub async fn instance_set_memory(state: State<'_, AppState>, id: String, mb: u32
 }
 
 #[tauri::command]
-pub async fn instance_check_manual(state: State<'_, AppState>, id: String) -> CmdResult<Instance> {
-    Ok(instance::check_manual(&state.paths, &id)?)
+pub async fn instance_check_manual(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<Instance> {
+    Ok(instance::check_manual(&state.paths, &id, app.path().download_dir().ok().as_deref())?)
 }
 
 #[tauri::command]

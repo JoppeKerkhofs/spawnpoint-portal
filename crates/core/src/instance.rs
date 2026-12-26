@@ -377,9 +377,32 @@ pub fn record_played(paths: &Paths, id: &str, started_at: u64, seconds: u64) -> 
     })
 }
 
-pub fn check_manual(paths: &Paths, id: &str) -> Result<Instance> {
+// Drops what is in place from the list, after taking what the player downloaded but did not move.
+pub fn check_manual(paths: &Paths, id: &str, downloads: Option<&Path>) -> Result<Instance> {
     let game = game_dir(paths, id);
-    update(paths, id, |i| i.manual.retain(|m| safe_path(&m.path).is_ok_and(|p| !game.join(p).exists())))
+    update(paths, id, |i| {
+        i.manual.retain(|m| {
+            safe_path(&m.path).is_ok_and(|p| {
+                let to = game.join(&p);
+                if let (false, Some(from)) = (to.exists(), downloads.zip(to.file_name()).map(|(d, name)| d.join(name))) {
+                    take_download(&from, &to);
+                }
+                !to.exists()
+            })
+        })
+    })
+}
+
+// ponytail: the exact name only; a browser's "name (1).jar" stays where it is.
+fn take_download(from: &Path, to: &Path) {
+    if !from.symlink_metadata().is_ok_and(|m| m.is_file()) {
+        return;
+    }
+    let _ = to.parent().map(std::fs::create_dir_all);
+    // A rename fails across drives.
+    if std::fs::rename(from, to).is_err() && std::fs::copy(from, to).is_ok() {
+        let _ = std::fs::remove_file(from);
+    }
 }
 
 static SYNCING: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -904,9 +927,17 @@ mod tests {
         let hand = |path: &str| Manual { path: path.into(), name: "x".into(), page: String::new() };
         update(&p, "m", |i| i.manual = vec![hand("mods/a.jar"), hand("mods/b.jar")]).unwrap();
         std::fs::write(game_dir(&p, "m").join("mods/a.jar"), b"x").unwrap();
-        let i = check_manual(&p, "m").unwrap();
+        let i = check_manual(&p, "m", None).unwrap();
         assert_eq!(i.manual, vec![hand("mods/b.jar")]);
         assert_eq!(load(&p, "m").unwrap().manual, vec![hand("mods/b.jar")]);
+
+        let downloads = game_dir(&p, "m").join("downloads");
+        std::fs::create_dir_all(&downloads).unwrap();
+        std::fs::write(downloads.join("b.jar"), b"got").unwrap();
+        update(&p, "m", |i| i.manual.push(hand("resourcepacks/c.zip"))).unwrap();
+        assert_eq!(check_manual(&p, "m", Some(&downloads)).unwrap().manual, vec![hand("resourcepacks/c.zip")]);
+        assert_eq!(std::fs::read(game_dir(&p, "m").join("mods/b.jar")).unwrap(), b"got");
+        assert!(!downloads.join("b.jar").exists());
     }
 
     #[test]
@@ -939,8 +970,8 @@ mod tests {
             let writers = [
                 s.spawn(|| (1..=300).for_each(|n| { set_memory(&p, "m", 1024 + (n % 4) as u32 * 512).unwrap(); })),
                 s.spawn(|| (1..=300).for_each(|n| { record_played(&p, "m", n, 0).unwrap(); })),
-                s.spawn(|| (1..=300).for_each(|_| { check_manual(&p, "m").unwrap(); })),
-                s.spawn(|| (1..=300).for_each(|_| { check_manual(&p, "m").unwrap(); })),
+                s.spawn(|| (1..=300).for_each(|_| { check_manual(&p, "m", None).unwrap(); })),
+                s.spawn(|| (1..=300).for_each(|_| { check_manual(&p, "m", None).unwrap(); })),
             ];
             for i in 1..=300 {
                 synced.managed = managed(i);
@@ -972,7 +1003,7 @@ mod tests {
         create(&p, "M", "1.21.1", None, Source::Manual).unwrap();
         let hand = |path: &str| Manual { path: path.into(), name: "x".into(), page: String::new() };
         update(&p, "m", |i| i.manual = vec![hand("../nothing-here"), hand("mods/b.jar")]).unwrap();
-        assert_eq!(check_manual(&p, "m").unwrap().manual, vec![hand("mods/b.jar")]);
+        assert_eq!(check_manual(&p, "m", None).unwrap().manual, vec![hand("mods/b.jar")]);
     }
 
     #[test]

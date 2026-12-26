@@ -45,6 +45,15 @@ export function instanceSummary(i: Instance, panels: Panel[]): string {
 
 export const handHeading = (n: number): string => `${n} file${n === 1 ? "" : "s"} to download by hand`;
 
+// Where a file to download by hand belongs, and the folders all of them need.
+const handKinds: Record<string, ContentKind> = { mods: "mod", resourcepacks: "resourcepack", shaderpacks: "shader" };
+export const handFolder = (path: string): string => path.split("/")[0];
+export const handFolders = (paths: string[]): { folder: string; kind: ContentKind }[] =>
+  [...new Set(paths.map(handFolder))].filter((f) => f in handKinds).map((folder) => ({ folder, kind: handKinds[folder] }));
+
+export const skippedHeading = (n: number): string =>
+  n === 1 ? "The last sync kept 1 file of yours instead of the pack’s" : `The last sync kept ${n} files of yours instead of the pack’s`;
+
 export const skippedName = (path: string): string => path.replace(/^mods\//, "");
 
 // Only an https address is shown as a link; the backend refuses anything else as well.

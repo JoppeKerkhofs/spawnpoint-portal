@@ -100,10 +100,7 @@ pub(crate) fn wanted(manifest: &Manifest, files: &[PackFile], archive: &Path) ->
         let from = match &f.url {
             Some(url) if url.starts_with("https://") => Origin::Url(url.clone()),
             Some(_) => return Err(Error::Other(format!("the panel lists a download that is not https: {}", f.name))),
-            None => {
-                let page = f.page.clone().filter(|p| p.starts_with("https://")).unwrap_or_default();
-                Origin::Manual { name: f.name.clone(), page }
-            }
+            None => Origin::Manual { name: f.name.clone(), page: download_page(f.project, f.file) },
         };
         out.push(Wanted { path: format!("{folder}/{}", f.name), from, hash: None, size: None, force: false });
     }
@@ -122,6 +119,11 @@ pub(crate) fn wanted(manifest: &Manifest, files: &[PackFile], archive: &Path) ->
         out.push(Wanted { path, from: Origin::Bytes(bytes), hash: None, size, force: false });
     }
     Ok(PackInstall { minecraft: manifest.minecraft.clone(), loader: manifest.loader.clone(), files: out, name: manifest.name.clone(), version_name: manifest.version.clone() })
+}
+
+// What the Download button on CurseForge's own site opens: the file itself, in the player's browser.
+pub fn download_page(project: impl std::fmt::Display, file: impl std::fmt::Display) -> String {
+    format!("https://www.curseforge.com/api/v1/mods/{project}/files/{file}/download")
 }
 
 pub async fn resolve(client: &reqwest::Client, paths: &Paths, panel: &Panel, source: &PackSource<'_>) -> Result<PackInstall> {
@@ -258,8 +260,8 @@ mod tests {
     fn files_and_overrides() {
         let m = parse_manifest(include_str!("../../tests/fixtures/curseforge-manifest.json")).unwrap();
         let (_dir, path) = archive(&[("manifest.json", "{}"), ("overrides/config/x.toml", "x"), ("other/y.txt", "y")]);
-        let page = "https://www.curseforge.com/minecraft/mc-mods/b";
-        let files = [pf("a.jar", Some("https://cdn/a.jar"), None), pf("b.jar", None, Some(page)), pf("pack.zip", Some("https://cdn/pack.zip"), None)];
+        let page = "https://www.curseforge.com/api/v1/mods/1/files/2/download";
+        let files = [pf("a.jar", Some("https://cdn/a.jar"), None), pf("b.jar", None, Some("https://www.curseforge.com/minecraft/mc-mods/b")), pf("pack.zip", Some("https://cdn/pack.zip"), None)];
         let p = wanted(&m, &files, &path).unwrap();
         assert_eq!((p.minecraft.as_str(), p.loader.clone().unwrap().kind), ("1.20.1", LoaderKind::Forge));
         let get = |path: &str| p.files.iter().find(|f| f.path == path).unwrap_or_else(|| panic!("{path}"));
@@ -277,7 +279,5 @@ mod tests {
         for bad in [pf("a/b.jar", None, None), pf(r"..\a.jar", None, None), pf("a.jar", Some("http://cdn/a.jar"), None), pf("a.txt", None, None)] {
             assert!(wanted(&m, &[bad], &path).is_err());
         }
-        let p = wanted(&m, &[pf("a.jar", None, Some("javascript:x"))], &path).unwrap();
-        assert!(matches!(&p.files[0].from, Origin::Manual { page, .. } if page.is_empty()));
     }
 }
