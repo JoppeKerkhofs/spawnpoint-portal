@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { accountSignOut, appVersion, panels, settingsGet, settingsSet, type CommandError, type Panel, type Settings } from "../api";
+import { accountSignOut, appVersion, defaults, panels, settingsGet, settingsSet, type CommandError, type Defaults, type Panel, type Settings } from "../api";
 import AppButton from "../components/AppButton.vue";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
+import MemoryField from "../components/MemoryField.vue";
 import Note from "../components/Note.vue";
 import Spinner from "../components/Spinner.vue";
 import ViewHead from "../components/ViewHead.vue";
@@ -16,6 +17,9 @@ import { availableVersion, canInstall, checkForUpdate, installBlock, installUpda
 const discord = ref(true);
 const hide = ref(false);
 const curseforge = ref<string | null>(null);
+// The amount in use: the one that was set, or Portal's own.
+const memory = ref<number | null>(null);
+const limits = ref<Defaults | null>(null);
 const linked = ref<Panel[]>([]);
 const error = ref<CommandError | null>(null);
 
@@ -31,6 +35,7 @@ const block = computed(() => installBlock(busy.value, playing.value.length > 0))
 onMounted(async () => {
   appVersion().then((v) => (version.value = v), () => {});
   panels().then((l) => (linked.value = l), () => {});
+  defaults().then((d) => ((limits.value = d), (memory.value = d.default_memory_mb)), () => {});
   try {
     const s = await settingsGet();
     show(s);
@@ -45,12 +50,13 @@ function show(s: Settings) {
   discord.value = s.discord;
   hide.value = s.hide_while_playing;
   curseforge.value = s.curseforge_panel;
+  memory.value = s.default_memory_mb ?? memory.value;
 }
 
 async function save(change: Partial<Settings>) {
   error.value = null;
   try {
-    show(await settingsSet({ discord: discord.value, hide_while_playing: hide.value, curseforge_panel: curseforge.value, ...change }));
+    show(await settingsSet({ discord: discord.value, hide_while_playing: hide.value, curseforge_panel: curseforge.value, default_memory_mb: null, ...change }));
   } catch (e) {
     error.value = e as CommandError;
   }
@@ -144,6 +150,16 @@ const appearance = computed({
         </label>
         <div class="text-xs text-(--muted)">Discord shows "In menu" while the launcher is open, and the instance's name and Minecraft version while a game runs. Never the server's address.</div>
         <Note v-if="error" kind="err" role="alert">{{ errorText(error) }}</Note>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="memory-title">
+      <div class="card-head"><label id="memory-title" for="default-memory" class="card-title mc-name">Memory</label></div>
+      <div class="card-body flex flex-col gap-2.5">
+        <MemoryField id="default-memory" :mb="memory" :min="limits?.min_memory_mb" :max="limits?.max_memory_mb" :save="(mb) => save({ default_memory_mb: mb })" />
+        <div class="text-xs text-(--muted)">
+          What Minecraft may use in an instance whose memory you never changed, and in every new one. An instance you gave its own amount keeps it.
+        </div>
       </div>
     </section>
 

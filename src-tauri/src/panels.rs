@@ -5,7 +5,7 @@ use portal_core::join::all_servers;
 use portal_core::panel::{self, Panel, Server};
 use portal_core::settings::{self, Settings};
 use portal_core::skins;
-use portal_core::{Error, Result};
+use portal_core::{Error, Result, instance};
 use serde::Serialize;
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, State};
@@ -107,8 +107,14 @@ pub async fn settings_set(
     discord: bool,
     hide_while_playing: bool,
     curseforge_panel: Option<String>,
+    default_memory_mb: Option<u32>,
 ) -> CmdResult<Settings> {
-    let new = Settings { discord, hide_while_playing, curseforge_panel, ..settings::load(&state.paths) };
+    let (min, max) = (instance::MIN_MEMORY_MB, instance::max_memory_mb());
+    if default_memory_mb.is_some_and(|mb| !(min..=max).contains(&mb)) {
+        return Err(Error::Other(format!("the default memory has to be between {min} MB and the {max} MB this computer has")).into());
+    }
+    let old = settings::load(&state.paths);
+    let new = Settings { discord, hide_while_playing, curseforge_panel, default_memory_mb: default_memory_mb.or(old.default_memory_mb), ..old };
     settings::save(&state.paths, &new)?;
     refresh_presence(&app);
     Ok(new)

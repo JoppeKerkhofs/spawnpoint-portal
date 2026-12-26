@@ -297,6 +297,8 @@ export interface Settings {
   hide_while_playing: boolean;
   // The id of the linked panel CurseForge is asked through; null asks each in turn.
   curseforge_panel: string | null;
+  // What an instance without a memory of its own gets; null is Portal's own default.
+  default_memory_mb: number | null;
 }
 
 export interface DeviceCode {
@@ -315,8 +317,10 @@ export const panelPairPoll = (number: number) => invoke<Linked | null>("panel_pa
 export const panelPairCancel = (number: number) => invoke<void>("panel_pair_cancel", { number });
 export const panelRemove = (id: string) => invoke<void>("panel_remove", { id });
 export const settingsGet = () => invoke<Settings>("settings_get");
-export const settingsSet = (s: Pick<Settings, "discord" | "hide_while_playing" | "curseforge_panel">) =>
-  invoke<Settings>("settings_set", { discord: s.discord, hideWhilePlaying: s.hide_while_playing, curseforgePanel: s.curseforge_panel });
+export const settingsSet = (s: Pick<Settings, "discord" | "hide_while_playing" | "curseforge_panel" | "default_memory_mb">) =>
+  invoke<Settings>("settings_set", {
+    discord: s.discord, hideWhilePlaying: s.hide_while_playing, curseforgePanel: s.curseforge_panel, defaultMemoryMb: s.default_memory_mb,
+  });
 export const openPage = (url: string) => invoke<void>("open_page", { url });
 export const accountSignInStart = () => invoke<DeviceCode>("account_sign_in_start");
 export const accountSignInPoll = () => invoke<string | null>("account_sign_in_poll");

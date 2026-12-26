@@ -149,7 +149,7 @@ pub async fn join(
     let _ = crate::options::inherit(paths, &instance);
     skip_onboarding(&game)?;
     list_server(&game, &server.name, &server.hostname)?;
-    let (child, joined) = play::start_instance(client, paths, &instance, profile, Some(server.hostname), instance.memory_mb(), &progress).await?;
+    let (child, joined) = play::start_instance(client, paths, &instance, profile, Some(server.hostname), instance.memory_mb(paths), &progress).await?;
     Ok((child, instance, manual, joined))
 }
 
