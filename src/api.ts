@@ -139,6 +139,7 @@ export const instanceSetMemory = (id: string, mb: number) => invoke<Instance>("i
 export const modsSearch = (id: string, kind: ContentKind, query: string, offset: number) => invoke<ModSearch>("mods_search", { id, kind, query, offset });
 export const modsInstalled = (id: string, kind: ContentKind) => invoke<InstalledMod[]>("mods_installed", { id, kind });
 export const modsInstall = (id: string, kind: ContentKind, project: string) => invoke<ModInstall>("mods_install", { id, kind, project });
+export const modsUpdateAll = (id: string, kind: ContentKind) => invoke<ModInstall>("mods_update_all", { id, kind });
 export interface PackVersion {
   id: string;
   name: string;
@@ -147,11 +148,15 @@ export interface PackVersion {
   version_type: string;
 }
 
-export const packsSearch = (query: string, offset: number) => invoke<ModSearch>("packs_search", { query, offset });
+// Where a pack is installed from without a server; CurseForge is asked through a linked panel.
+export type Catalogue = "modrinth" | "ftb" | "curseforge";
+export type PackSort = "relevance" | "downloads" | "newest" | "updated";
+export const packsSearch = (catalogue: Catalogue, query: string, sort: PackSort, offset: number) =>
+  invoke<ModSearch>("packs_search", { catalogue, query, sort, offset });
 // An instance made by the command line has no project: its version finds it.
-export const packVersions = (project: string, version: string) => invoke<PackVersion[]>("pack_versions", { project, version });
-export const packInstall = (name: string, project: string, version: string, versionName: string | null, picture: string | null) =>
-  invoke<Instance>("pack_install", { name, project, version, versionName, picture });
+export const packVersions = (catalogue: Catalogue, project: string, version: string) => invoke<PackVersion[]>("pack_versions", { catalogue, project, version });
+export const packInstall = (catalogue: Catalogue, name: string, project: string, version: string, versionName: string | null, picture: string | null) =>
+  invoke<Instance>("pack_install", { catalogue, name, project, version, versionName, picture });
 export const packUpdate = (id: string, version: string, versionName: string | null) => invoke<Instance>("pack_update", { id, version, versionName });
 export const instanceSetPicture =(id: string, picture: string | null) => invoke<Instance>("instance_set_picture", { id, picture });
 export const instanceCheckManual = (id: string) => invoke<Instance>("instance_check_manual", { id });
@@ -168,6 +173,12 @@ export interface Joined {
 }
 
 export const join = (panelId: string, slug: string) => invoke<Joined>("join", { panelId, slug });
+// What a join installs, without starting the game.
+export const sync = (panelId: string, slug: string) => invoke<Instance>("sync", { panelId, slug });
+// `server` is the panel's id and the server's slug a click on the notification opens.
+export const notify = (title: string, body: string, server: [string, string] | null) => invoke<void>("notify", { title, body, server });
+export const onOpenServer = (cb: (panel: string, slug: string) => void): Promise<UnlistenFn> =>
+  listen<[string, string]>("open-server", (e) => cb(e.payload[0], e.payload[1]));
 export interface Defaults {
   min_memory_mb: number;
   max_memory_mb: number;
@@ -189,7 +200,28 @@ export const loaderVersions = (minecraft: string, loader: string) => invoke<stri
 export const minecraftVersions = () => invoke<MinecraftVersion[]>("minecraft_versions");
 export const packImport = () => invoke<Instance | null>("pack_import");
 export const instanceExport = (id: string) => invoke<string | null>("instance_export", { id });
-export const openScreenshotsFolder = (id: string) => invoke<void>("open_screenshots_folder", { id });
+export const openGameFolder = (id: string, folder: "screenshots" | "saves") => invoke<void>("open_game_folder", { id, folder });
+export interface World {
+  name: string;
+  bytes: number;
+  played_at: number;
+}
+export interface WorldCopy {
+  id: string;
+  world: string;
+  // The pack version the worlds were played on; null for a copy made by hand.
+  pack: string | null;
+  bytes: number;
+  made_at: number;
+}
+export interface Worlds {
+  worlds: World[];
+  copies: WorldCopy[];
+}
+export const instanceCopySettings = (id: string, from: string) => invoke<void>("instance_copy_settings", { id, from });
+export const worldsList = (id: string) => invoke<Worlds>("worlds_list", { id });
+export const worldsChange = (id: string, action: "back_up" | "restore" | "delete" | "delete_copy", name: string) =>
+  invoke<Worlds>("worlds_change", { id, action, name });
 export const openModsFolder = (id: string, kind: ContentKind) => invoke<void>("open_mods_folder", { id, kind });
 export const openInstanceFolder = (id: string) => invoke<void>("open_instance_folder", { id });
 
@@ -233,6 +265,8 @@ export interface Server {
   players: Players | null;
   picture: string | null;
   detail: string | null;
+  // The server's web map, https only; null when it has none or the panel is older than 1.9.12.
+  map: string | null;
 }
 
 export interface PanelServers {
@@ -259,6 +293,9 @@ export interface Linked {
 export interface Settings {
   discord: boolean;
   account_name: string | null;
+  hide_while_playing: boolean;
+  // The id of the linked panel CurseForge is asked through; null asks each in turn.
+  curseforge_panel: string | null;
 }
 
 export interface DeviceCode {
@@ -277,16 +314,38 @@ export const panelPairPoll = (number: number) => invoke<Linked | null>("panel_pa
 export const panelPairCancel = (number: number) => invoke<void>("panel_pair_cancel", { number });
 export const panelRemove = (id: string) => invoke<void>("panel_remove", { id });
 export const settingsGet = () => invoke<Settings>("settings_get");
-export const settingsSet = (discord: boolean) => invoke<Settings>("settings_set", { discord });
+export const settingsSet = (s: Pick<Settings, "discord" | "hide_while_playing" | "curseforge_panel">) =>
+  invoke<Settings>("settings_set", { discord: s.discord, hideWhilePlaying: s.hide_while_playing, curseforgePanel: s.curseforge_panel });
 export const openPage = (url: string) => invoke<void>("open_page", { url });
 export const accountSignInStart = () => invoke<DeviceCode>("account_sign_in_start");
 export const accountSignInPoll = () => invoke<string | null>("account_sign_in_poll");
+export interface Cape {
+  id: string;
+  name: string;
+  url: string;
+  active: boolean;
+}
 export interface Skin {
   url: string | null;
   slim: boolean;
+  capes: Cape[];
 }
 export const accountSkin = () => invoke<Skin>("account_skin");
-export const accountSetSkin = (slim: boolean) => invoke<Skin | null>("account_set_skin", { slim });
+export const accountSetCape = (id: string | null) => invoke<Skin>("account_set_cape", { id });
+export interface SavedSkin {
+  file: string;
+  name: string;
+  slim: boolean;
+  texture: string | null;
+  picture: string;
+}
+export const skinsList = () => invoke<{ folder: string; skins: SavedSkin[] }>("skins_list");
+export const skinsAdd = () => invoke<SavedSkin | null>("skins_add");
+export const skinsUpdate = (file: string, name: string, slim: boolean) => invoke<SavedSkin>("skins_update", { file, name, slim });
+export const skinsRemove = (file: string) => invoke<void>("skins_remove", { file });
+export const skinsWear = (file: string) => invoke<Skin>("skins_wear", { file });
+export const skinsKeepCurrent = () => invoke<SavedSkin>("skins_keep_current");
+export const openSkinsFolder = () => invoke<void>("open_skins_folder");
 export const accountSignOut = () => invoke<void>("account_sign_out");
 
 export const appVersion = () => invoke<string>("app_version");

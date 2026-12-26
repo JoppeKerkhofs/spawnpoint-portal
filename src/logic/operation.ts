@@ -4,7 +4,7 @@ import { defaults, instanceGet, onProgress as listenProgress, running, type Comm
 import { normalizeError } from "./errors";
 import { clock, errorText, memoryLabel, stageText } from "./format";
 
-export type View = "servers" | "instances" | "instance" | "server" | "panels" | "account";
+export type View = "servers" | "instances" | "instance" | "server" | "panels" | "skins" | "account";
 export const view: Ref<View> = ref("servers");
 export const openInstanceId: Ref<string | null> = ref(null);
 export const playerName: Ref<string> = ref("");

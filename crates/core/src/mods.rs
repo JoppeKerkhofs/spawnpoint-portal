@@ -172,21 +172,31 @@ pub async fn search_of(client: &Client, api: &str, instance: &Instance, kind: Ki
         Kind::Shader => Some("shader"),
     } {
         let facets = json!([[format!("project_type:{what}")], [format!("versions:{}", instance.minecraft)]]);
-        return search_facets(client, api, facets, query, offset).await;
+        return search_facets(client, api, facets, query, "relevance", offset).await;
     }
     if instance.is_horizon() {
         return horizon::search(client, horizon::INDEX, instance, query, offset).await;
     }
     let loader = loader_of(instance)?.kind.as_str();
     let facets = json!([["project_type:mod"], [format!("categories:{loader}")], [format!("versions:{}", instance.minecraft)], ["client_side:required", "client_side:optional"]]);
-    search_facets(client, api, facets, query, offset).await
+    search_facets(client, api, facets, query, "relevance", offset).await
 }
 
-pub(crate) async fn search_facets(client: &Client, api: &str, facets: Value, query: &str, offset: usize) -> Result<Found> {
+// How a catalogue's packs can be ordered; a panel takes the same names for CurseForge.
+pub const SORTS: [&str; 4] = ["relevance", "downloads", "newest", "updated"];
+
+pub fn check_sort(sort: &str) -> Result<()> {
+    if SORTS.contains(&sort) { Ok(()) } else { Err(Error::Other(format!("unknown order: {sort}"))) }
+}
+
+pub(crate) async fn search_facets(client: &Client, api: &str, facets: Value, query: &str, sort: &str, offset: usize) -> Result<Found> {
+    check_sort(sort)?;
+    // Without a search every project is as relevant as the next.
+    let index = if sort == "relevance" && query.is_empty() { "downloads" } else { sort };
     let params = [
         ("query", query.to_string()),
         ("facets", facets.to_string()),
-        ("index", (if query.is_empty() { "downloads" } else { "relevance" }).into()),
+        ("index", index.into()),
         ("offset", offset.to_string()),
         ("limit", "20".into()),
     ];
@@ -431,6 +441,23 @@ pub async fn install_of(client: &Client, api: &str, paths: &Paths, instance: &In
         installed: done.iter().map(title).collect(),
         failed: failed.iter().map(|f| Failure { name: title(&f.name), reason: f.reason.clone() }).collect(),
     })
+}
+
+// Every own file with a newer build, one after another: one that fails leaves the others updated.
+pub async fn update_all(client: &Client, api: &str, paths: &Paths, instance: &Instance, kind: Kind, progress: &ProgressTx) -> Result<Outcome> {
+    let mut out = Outcome::default();
+    let mut seen = HashSet::new();
+    for m in installed_of(client, api, paths, instance, kind).await? {
+        let Some(project) = m.project.filter(|p| m.update && seen.insert(p.clone())) else { continue };
+        match install_of(client, api, paths, instance, kind, &project, progress).await {
+            Ok(o) => {
+                out.installed.extend(o.installed);
+                out.failed.extend(o.failed);
+            }
+            Err(e) => out.failed.push(Failure { name: m.title.unwrap_or(m.file), reason: e.to_string() }),
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -736,6 +763,31 @@ mod tests {
         assert_eq!(w.read("other.jar").unwrap(), b"another mod");
         assert!(instance::load(&w.paths, &w.inst.id).unwrap().managed.is_empty());
         assert!(!w.mods().join("sodium-new.jar.portal-part").exists());
+    }
+
+    #[tokio::test]
+    async fn update_all_replaces_every_own_old_jar_and_reports_the_one_that_fails() {
+        let w = world(Some("fabric:0.1"));
+        let sodium = w.put("sodium-old.jar", b"old sodium");
+        let iris_old = w.put("iris-old.jar", b"old iris");
+        w.put("hand.jar", b"by hand");
+        let (files, _) = serve(200, b"new build").await;
+        let v = version("AANobbMI", "sodium-new.jar", &files, b"new build", json!([]));
+        let (url, _, _) = api(vec![
+            json_route("POST /version_files/update", &known(&[(&sodium, "AANobbMI", NEW), (&iris_old, "YL57xq9U", NEW)])),
+            json_route("POST /version_files", &known(&[(&sodium, "AANobbMI", OLD), (&iris_old, "YL57xq9U", OLD)])),
+            json_route("GET /projects", PROJECTS),
+            json_route("GET /project/AANobbMI/version", &json!([v]).to_string()),
+            ("GET /project/YL57xq9U/version", 500, Vec::new(), String::new()),
+        ])
+        .await;
+        let out = update_all(&http_client(), &url, &w.paths, &w.inst, Kind::Mod, &quiet()).await.unwrap();
+        assert_eq!(out.installed, vec!["Sodium".to_string()]);
+        assert_eq!(out.failed.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Iris Shaders"]);
+        assert_eq!(w.read("sodium-new.jar").unwrap(), b"new build");
+        assert_eq!(w.read("sodium-old.jar"), None);
+        assert_eq!(w.read("iris-old.jar").unwrap(), b"old iris");
+        assert_eq!(w.read("hand.jar").unwrap(), b"by hand");
     }
 
     #[tokio::test]

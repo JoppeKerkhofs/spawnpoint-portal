@@ -13,6 +13,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             instances::instances,
@@ -31,6 +32,7 @@ pub fn run() {
             instances::mods_search,
             instances::mods_installed,
             instances::mods_install,
+            instances::mods_update_all,
             instances::packs_search,
             instances::pack_versions,
             instances::pack_install,
@@ -41,6 +43,8 @@ pub fn run() {
             instances::instance_log,
             instances::instance_launch,
             instances::join,
+            instances::sync,
+            instances::notify,
             instances::running,
             instances::defaults,
             instances::minecraft_versions,
@@ -48,7 +52,10 @@ pub fn run() {
             instances::bedrock_start,
             instances::loader_versions,
             instances::open_mods_folder,
-            instances::open_screenshots_folder,
+            instances::open_game_folder,
+            instances::instance_copy_settings,
+            instances::worlds_list,
+            instances::worlds_change,
             instances::open_instance_folder,
             panels::servers,
             panels::panels,
@@ -64,7 +71,14 @@ pub fn run() {
             panels::account_sign_in_poll,
             panels::account_sign_out,
             panels::account_skin,
-            panels::account_set_skin,
+            panels::account_set_cape,
+            panels::skins_list,
+            panels::skins_add,
+            panels::skins_update,
+            panels::skins_remove,
+            panels::skins_wear,
+            panels::skins_keep_current,
+            panels::open_skins_folder,
             updates::app_version,
             updates::update_check,
             updates::update_install,
@@ -81,6 +95,7 @@ pub fn run() {
                 sign_in: Mutex::new(None),
             });
             instances::refresh_presence(app.handle());
+            instances::open_from_notifications(app.handle());
             // The page shows the window once it is drawn. Should the page never get that far, show it anyway.
             let window = app.get_webview_window("main");
             // The window in tauri.conf.json is wider than a small laptop screen: there it shrinks to fit.

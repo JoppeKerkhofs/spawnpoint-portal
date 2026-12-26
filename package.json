@@ -1,7 +1,7 @@
 {
   "name": "spawnpoint-portal",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.5.6",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,16 +11,16 @@
   },
   "dependencies": {
     "@tailwindcss/vite": "4.3.5",
-    "@tauri-apps/api": "2.12.5",
+    "@tauri-apps/api": "2.13.0",
     "tailwindcss": "4.3.5",
     "vue": "3.5.46"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "2.12.6",
+    "@tauri-apps/cli": "2.13.0",
     "@vitejs/plugin-vue": "6.0.11",
     "typescript": "6.0.3",
-    "vite": "8.3.8",
-    "vitest": "5.1.1",
+    "vite": "8.4.0",
+    "vitest": "5.1.2",
     "vue-tsc": "3.3.14"
   }
 }

@@ -88,6 +88,8 @@ pub async fn start_instance(
     memory_mb: u32,
     progress: &ProgressTx,
 ) -> Result<(std::process::Child, bool)> {
+    // An extra: a game never fails to start over another instance's settings.
+    let _ = crate::options::inherit(paths, instance);
     let request = StartRequest {
         minecraft: instance.minecraft.clone(),
         game_dir: instance::game_dir(paths, &instance.id),

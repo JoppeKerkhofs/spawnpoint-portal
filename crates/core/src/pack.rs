@@ -30,7 +30,7 @@ pub async fn resolve(client: &Client, paths: &Paths, pack: &PackRef) -> Result<P
     match pack.catalogue.as_str() {
         "ftb" => ftb::resolve(client, &pack.project, &pack.version).await,
         "modrinth" => modrinth::resolve(client, paths, &pack.version).await,
-        "curseforge" => Err(Error::Other("a CurseForge pack needs a panel's server".into())),
+        "curseforge" => curseforge::resolve_pack(client, paths, pack).await,
         other => Err(Error::Other(format!("unknown pack catalogue: {other}"))),
     }
 }

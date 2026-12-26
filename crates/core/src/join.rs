@@ -67,7 +67,7 @@ async fn prepare(client: &Client, paths: &Paths, panel: &Panel, server: &Server)
             let version = mp.version.clone().ok_or_else(|| Error::NotReady("the server is still installing its pack".into()))?;
             let pack_ref = pack_ref_of(mp, version);
             let resolved = if mp.catalogue == "curseforge" {
-                curseforge::resolve(client, paths, panel, &server.slug).await?
+                curseforge::resolve(client, paths, panel, &crate::panel::PackSource::Server(&server.slug)).await?
             } else {
                 pack::resolve(client, paths, &pack_ref).await?
             };
@@ -145,6 +145,8 @@ pub async fn join(
     let _lock = instance::lock(&instance.id)?;
     check_host(&server.hostname)?;
     let game = instance::game_dir(paths, &instance.id);
+    // Before the line below makes a file: a new instance takes the player's own settings.
+    let _ = crate::options::inherit(paths, &instance);
     skip_onboarding(&game)?;
     list_server(&game, &server.name, &server.hostname)?;
     let (child, joined) = play::start_instance(client, paths, &instance, profile, Some(server.hostname), instance.memory_mb(), &progress).await?;
@@ -296,6 +298,7 @@ mod tests {
             picture: None,
             detail: None,
             client_jvm_opts: None,
+            map: None,
         }
     }
 

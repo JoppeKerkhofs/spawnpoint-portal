@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { instances } from "../api";
+import { instances, openPage, type Instance } from "../api";
 import AppButton from "../components/AppButton.vue";
 import BlockCube from "../components/BlockCube.vue";
 import Card from "../components/Card.vue";
@@ -25,15 +25,22 @@ import {
   loadError,
   loadServers,
   loading,
+  packBehind,
   playersLine,
   serverKey,
   serverSummaryLine,
+  syncLabel,
+  syncServer,
 } from "../logic/servers";
 import { serverPill, serverTexture } from "../logic/visuals";
 
 const back = () => leave(serverRowKey(openServerKey.value?.panel ?? "", openServerKey.value?.slug ?? ""), "servers");
 const found = computed(() => findServer(list.value, openServerKey.value?.panel ?? "", openServerKey.value?.slug ?? ""));
-const instanceId = ref<string | null>(null);
+const instance = ref<Instance | null>(null);
+const instanceId = computed(() => instance.value?.id ?? null);
+const behind = computed(() => (found.value ? packBehind(instance.value, found.value.server) : null));
+const copied = ref(false);
+const copy = async (text: string) => (copied.value = await navigator.clipboard.writeText(text).then(() => true, () => false));
 const blocky = computed(() => look.value.theme === "blocky");
 const opKey = computed(() => (op.value.phase === "idle" ? null : (op.value.key ?? null)));
 const join = computed(() => found.value && joinButton(found.value.server, serverKey(found.value.panel.id, found.value.server.slug), op.value, opKey.value, playing.value));
@@ -41,10 +48,16 @@ const join = computed(() => found.value && joinButton(found.value.server, server
 async function findInstance() {
   const k = openServerKey.value;
   try {
-    instanceId.value = k ? instanceFor((await instances()).instances, k.panel, k.slug) : null;
+    instance.value = k ? instanceFor((await instances()).instances, k.panel, k.slug) : null;
   } catch {
-    instanceId.value = null;
+    instance.value = null;
   }
+}
+
+const sync = computed(() => found.value && syncLabel(instance.value, found.value.server));
+
+async function doSync() {
+  if (found.value && (await syncServer(found.value.panel, found.value.server))) await findInstance();
 }
 
 async function doJoin() {
@@ -74,7 +87,11 @@ onMounted(() => {
     </template>
     <template #actions>
       <AppButton variant="secondary" icon="refresh" :disabled="loading" :aria-busy="loading" @click="loadServers">Refresh</AppButton>
+      <AppButton v-if="found?.server.map" variant="secondary" icon="external" title="Opens the server's map in your browser" @click="openPage(found.server.map).catch(() => {})">
+        Map
+      </AppButton>
       <AppButton v-if="instanceId" variant="secondary" @click="openInstance(instanceId)">Open instance</AppButton>
+      <AppButton v-if="found && sync" variant="secondary" :disabled="op.phase === 'preparing' || op.phase === 'starting'" title="Installs what the server needs, without starting the game" @click="doSync">{{ sync }}</AppButton>
       <AppButton v-if="found && join" variant="primary" :disabled="join.disabled" :aria-label="join.aria" @click="doJoin">{{ join.label }}</AppButton>
     </template>
   </ViewHead>
@@ -91,6 +108,7 @@ onMounted(() => {
 
     <template v-if="found">
       <p v-if="join?.hint" class="m-0 text-xs text-(--muted)">{{ join.hint }}</p>
+      <Note v-if="behind" kind="info" role="note">{{ behind }}</Note>
 
       <Card>
         <section aria-labelledby="status-heading">
@@ -127,7 +145,10 @@ onMounted(() => {
           <dl class="m-0">
             <div v-for="[label, value] in detailRows(found.server, found.panel)" :key="label" class="row">
               <dt class="w-40 shrink-0 text-(--muted)">{{ label }}</dt>
-              <dd class="m-0 min-w-0 break-all">{{ value }}</dd>
+              <dd class="m-0 min-w-0 flex-1 break-all">{{ value }}</dd>
+              <AppButton v-if="label === 'Address'" variant="secondary" size="small" icon="copy" title="Copy the address, to give to a friend" @click="copy(value)">
+                {{ copied ? "Copied" : "Copy" }}
+              </AppButton>
             </div>
           </dl>
         </section>

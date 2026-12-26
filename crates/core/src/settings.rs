@@ -8,6 +8,12 @@ pub struct Settings {
     pub discord: bool,
     #[serde(default)]
     pub account_name: Option<String>,
+    // The window goes while a game runs and comes back when the last one stops.
+    #[serde(default)]
+    pub hide_while_playing: bool,
+    // The id of the linked panel CurseForge is asked through; without one, each in turn.
+    #[serde(default)]
+    pub curseforge_panel: Option<String>,
 }
 
 fn on() -> bool {
@@ -16,7 +22,7 @@ fn on() -> bool {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { discord: true, account_name: None }
+        Settings { discord: true, account_name: None, hide_while_playing: false, curseforge_panel: None }
     }
 }
 
@@ -53,7 +59,7 @@ mod tests {
         let dir = crate::download::testing::tmp_dir();
         let p = Paths { root: dir.join("home") };
         assert_eq!(load(&p), Settings::default());
-        let new = Settings { discord: false, account_name: Some("JoppeK".into()) };
+        let new = Settings { discord: false, account_name: Some("JoppeK".into()), hide_while_playing: true, curseforge_panel: Some("a".into()) };
         save(&p, &new).unwrap();
         assert_eq!(load(&p), new);
         std::fs::write(p.settings_file(), b"garbage").unwrap();

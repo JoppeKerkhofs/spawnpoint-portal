@@ -269,13 +269,13 @@ pub struct PackVersion {
     pub version_type: String,
 }
 
-pub async fn search(client: &Client, api: &str, query: &str, offset: usize) -> Result<Found> {
+pub async fn search(client: &Client, api: &str, query: &str, sort: &str, offset: usize) -> Result<Found> {
     let facets = serde_json::json!([
         ["project_type:modpack"],
         ["categories:fabric", "categories:forge", "categories:neoforge"],
         ["client_side:required", "client_side:optional"]
     ]);
-    mods::search_facets(client, api, facets, query, offset).await
+    mods::search_facets(client, api, facets, query, sort, offset).await
 }
 
 // Newest first. An instance made by the command line knows its version only, so that finds the project.
@@ -361,7 +361,8 @@ mod tests {
         ])
         .await;
         let c = crate::http_client();
-        assert!(search(&c, &url, "", 0).await.unwrap().hits.is_empty());
+        assert!(search(&c, &url, "", "newest", 0).await.unwrap().hits.is_empty());
+        assert!(search(&c, &url, "", "author", 0).await.is_err());
         assert!(heads.lock().unwrap()[0].contains("project_type%3Amodpack"));
         let found: Vec<_> = versions(&c, &url, "", "old").await.unwrap().into_iter().map(|v| (v.id, v.name)).collect();
         assert_eq!(found, [("old".to_string(), "1.0".to_string())]);
