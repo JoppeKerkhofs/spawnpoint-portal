@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import type { Instance, InstalledMod, ModFile, Source } from "../api";
 import { memoryLabel } from "./format";
-import { browseNote, deleteBody, downloadsText, filterMods, handHeading, instanceSummary, isHttps, installedSentence, memoryFromText, modCounts, modsText, noModsText, noResultsText, orderMods, resultControl, skippedName, updatableMod, modIcon, modPage } from "./mods";
+import { packPage } from "./instances";
+import { browseNote, deleteBody, downloadsText, filterMods, handHeading, instancePack, instanceSummary, isHttps, installedSentence, memoryFromText, modCounts, modsText, noModsText, noResultsText, orderMods, resultControl, skippedName, updatableMod, modIcon, modPage } from "./mods";
 
 const m = (name: string, managed: boolean): ModFile => ({ name, size: 1, managed });
 const inst = (extra: Partial<Instance> = {}): Instance => ({
@@ -27,6 +28,10 @@ test('order, filter and counts', () => {
 test('texts', () => {
   expect(instanceSummary(homestead(), panels)).toBe('Minecraft 1.20.1 · Fabric 0.18.4 · Modrinth pack 1.3.7 · from Homestead on Joppe’s Spawnpoint')
   expect(instanceSummary(inst(), panels)).toBe('Minecraft 1.20.1')
+  expect(instancePack(inst())).toBeNull(); expect(packPage(instancePack(homestead())!)).toMatch(/^https:\/\/modrinth\.com\/project\/./)
+  expect(packPage({ catalogue: 'curseforge', project: '925200', version: '1', version_name: null })).toBe('https://www.curseforge.com/projects/925200')
+  expect(packPage({ catalogue: 'ftb', project: '126', version: '1', version_name: null })).toBe('https://www.feed-the-beast.com/modpacks/126')
+  expect(packPage({ catalogue: 'elsewhere', project: 'x', version: '1', version_name: null })).toBeNull()
   expect(handHeading(1)).toBe('1 file to download by hand'); expect(handHeading(3)).toBe('3 files to download by hand')
   expect(skippedName('mods/iris-mc1.20.1-1.7.2.jar')).toBe('iris-mc1.20.1-1.7.2.jar'); expect(skippedName('config/x.toml')).toBe('config/x.toml')
   expect(deleteBody(homestead(), [m('a.jar', true), m('b.jar', false)])).toBe('This removes the whole instance folder: 2 mods (including your 1 own), its configs, and its saved worlds. It can’t be undone. You can always join the Homestead server again to get a fresh copy.')

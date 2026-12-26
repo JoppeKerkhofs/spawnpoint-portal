@@ -39,6 +39,14 @@ export function kindOf(i: Instance): "Server" | "Pack" | "By hand" {
   return i.source.kind === "server" ? "Server" : i.source.kind === "pack" ? "Pack" : "By hand";
 }
 
+// The pack's own page on its catalogue; null for a catalogue this app doesn't know.
+export const packPage = (p: PackRef): string | null =>
+  ({
+    modrinth: `https://modrinth.com/project/${p.project}`,
+    curseforge: `https://www.curseforge.com/projects/${p.project}`,
+    ftb: `https://www.feed-the-beast.com/modpacks/${p.project}`,
+  })[p.catalogue] ?? null;
+
 export const packText = (p: PackRef): string => `${catalogueName(p.catalogue)} pack${p.version_name ? ` ${p.version_name}` : ""}`;
 
 export function sourceText(i: Instance, panels: Panel[]): string {

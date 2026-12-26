@@ -1,4 +1,4 @@
-import type { ContentKind, Instance, InstalledMod, Loader, ModFile, ModInstall, Panel } from "../api";
+import type { ContentKind, Instance, InstalledMod, Loader, ModFile, ModInstall, PackRef, Panel } from "../api";
 import { count, minecraftText } from "./format";
 import { isHorizon, loaderText, packText } from "./instances";
 import { loaderName } from "./servers";
@@ -29,9 +29,11 @@ export const modsText = (n: number, kind: ContentKind = "mod"): string => `${n} 
 export const noModsText = (q: string, kind: ContentKind = "mod"): string =>
   q.trim() ? `No ${kindWords[kind].one} matches “${q}”.` : `No ${kindWords[kind].many} here.`;
 
+export const instancePack = (i: Instance): PackRef | null => (i.source.kind === "manual" ? null : i.source.pack);
+
 export function instanceSummary(i: Instance, panels: Panel[]): string {
   const s = i.source;
-  const pack = s.kind === "pack" ? s.pack : s.kind === "server" ? s.pack : null;
+  const pack = instancePack(i);
   return [
     minecraftText(i.minecraft),
     i.loader && loaderText(i.loader),

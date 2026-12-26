@@ -14,8 +14,9 @@
       {
         "label": "main",
         "title": "Spawnpoint Portal",
-        "width": 1100,
-        "height": 720,
+        "width": 1440,
+        "height": 900,
+        "center": true,
         "minWidth": 900,
         "minHeight": 600,
         "decorations": false,

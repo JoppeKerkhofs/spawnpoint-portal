@@ -49,7 +49,7 @@ import Tile from "../components/Tile.vue";
 import VersionFields from "../components/VersionFields.vue";
 import ViewHead from "../components/ViewHead.vue";
 import { errorText, lastPlayedText, megabytes } from "../logic/format";
-import { dropInstance, isHorizon, loaderChoice, playButton } from "../logic/instances";
+import { dropInstance, isHorizon, loaderChoice, packPage, playButton } from "../logic/instances";
 import { look } from "../logic/look";
 import { pictureFromFile } from "../logic/picture";
 import {
@@ -58,6 +58,7 @@ import {
   filterMods,
   handHeading,
   installedSentence,
+  instancePack,
   instanceSummary,
   isHttps,
   kindWords,
@@ -113,6 +114,10 @@ const filters = computed(() => [
   { value: "pack", label: `Pack ${counts.value.pack}` },
   { value: "own", label: `Own ${counts.value.own}` },
 ]);
+const packUrl = computed(() => {
+  const p = instance.value && instancePack(instance.value);
+  return p ? packPage(p) : null;
+});
 const memory = computed(() => instance.value?.memory_mb ?? choices.value?.default_memory_mb ?? null);
 // What the slider and the field show while one is being moved; saved on release.
 const memoryDraft = ref<number | null>(null);
@@ -434,6 +439,7 @@ onUnmounted(() => {
         @click="duplicate"
       />
       <AppButton v-if="ownVersion" variant="secondary" :aria-expanded="versionOpen" @click="toggleVersion">Change version</AppButton>
+      <AppButton v-if="packUrl" variant="secondary" icon="external" title="Open the modpack’s page in your browser" @click="run(() => openPage(packUrl!))">Pack page</AppButton>
       <AppButton variant="secondary" :aria-pressed="openLog === id" @click="openLog = openLog === id ? null : id">Log</AppButton>
       <AppButton variant="secondary" icon="folder" @click="run(() => openModsFolder(id, kind))">{{ words.title }} folder</AppButton>
       <AppButton variant="secondary" icon="folder" @click="run(() => openScreenshotsFolder(id))">Screenshots</AppButton>
